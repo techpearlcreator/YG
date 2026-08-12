@@ -1,0 +1,16 @@
+# SPA fallback: this app handles routing client-side (see src/utils/routing.js).
+# Without this, a deep link like /products/9 or /about would 404 on Apache,
+# since there's no actual file/folder at that path — only index.html knows
+# how to render it once its JS loads.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Let real files/folders (images, JS, CSS, etc.) serve normally
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Everything else falls back to index.html
+  RewriteRule ^ index.html [L]
+</IfModule>

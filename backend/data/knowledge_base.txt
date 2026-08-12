@@ -1,0 +1,24 @@
+# Y.G® MAYIL AGRO FOODS — OFFICIAL CHATBOT KNOWLEDGE BASE (ALIGNMENT WITH LIVE POLICIES)
+# Format: KEYWORD1, KEYWORD2, KEYWORD3: "Detailed Answer in Double Quotes"
+
+PAYMENT, COD, CASH ON DELIVERY, UPI, ONLINE, GPAY, CARD, NETBANKING: "Official Payment Policy: We accept 100% Secure Online Prepaid Payments via 256-Bit SSL Encrypted Gateways (UPI, GPay, PhonePe, NetBanking, Credit/Debit Cards). Please note: Cash on Delivery (COD) is NOT offered; prepaid orders receive priority same-day dispatch from our factory."
+
+SHIPPING, DELIVERY, FREIGHT, DISPATCH, TIME, PINCODE, TARIFF: "Official Shipping Policy: Orders ₹499 & above get FREE Nationwide Delivery across 26,000+ Indian Pincodes. Orders under ₹498 have shipping fees of ₹50 (Tamil Nadu), ₹60 (South India), or ₹80 (Rest of India). Orders placed before 2:00 PM IST dispatch same-day from Tirunelveli. Delivery takes 3 to 7 working days."
+
+RETURN, REFUND, REPLACEMENT, UNBOXING, 24 HOURS, CLAIM: "Official Return & Refund Policy: Due to food safety standards, customers MUST record a continuous Unboxing Video showing the outer shipping label and opened items. Mismatches or transit damages must be reported to helpline +91 72006 22221 or sales@yghing.com within 24 HOURS of delivery. Approved refunds process to original payment method/UPI in 3 to 5 business days."
+
+COUPON, OFFER, DISCOUNT, DEAL, PROMO: "Use promo code MONSOON20 to receive a flat 20% discount on all Asafoetida orders over ₹399. Additionally, purchasing any 500g Health Mix entitles customers to a FREE 50g Premium Hing Powder."
+
+PRODUCTS, ITEMS, CATALOG, CATALOGUE, STORE, BUY, AVAILABLE PRODUCTS: "Official Product Catalog: 1) Y.G 500g Sprouted Health Mix + Free 50g Hing (₹335). 2) Y.G 200g Health Mix + Free 50g Hing Cake (₹99). 3) Y.G Gold Asafoetida Cake 100g (₹165). 4) Y.G Premium Powdered Asafoetida 100g Jar (₹145). 5) Y.G Pure Gluten-Free Asafoetida 100g (₹195). 6) Y.G Natural Loban Sambrani Dhoop Cups (₹120). All items 100% vegetarian, FSSAI certified, shipped fresh from Tirunelveli factory!"
+
+HING, ASAFOETIDA, SAMBAR, POWDER, CAKE, GRANULES: "Y.G Asafoetida is 100% natural and available in 100g Cake Blocks, Fine Powders, Granules, and 100% Gluten-Free formulations with 90+ years of Tirunelveli heritage."
+
+HEALTH MIX, SATTU MAAVU, MULTIGRAIN, NUTRITION: "Y.G Health Mix is handcrafted with 14+ roasted grains, almonds, cardamoms, and pulses. Safe & healthy for toddlers to elderly."
+
+BENZOIN, SAMBRANI, LOBAN, DHOOP, FRAGRANCE: "Y.G Benzoin Loban Sambrani cups are made from pure natural resin for soothing ambient fragrance and air purification."
+
+CONTACT, PHONE, EMAIL, ADDRESS, LOCATION: "Mayil Agro Foods, #1/303 M.K Nagar, Tenkasi Main Road, Abishekapatti, Tirunelveli - 627012, Tamil Nadu. Phone: +91 462 233 5555 / +91 72006 22221 | Email: sales@yghing.com"
+
+B2B, WHOLESALE, WHITE LABEL, PRIVATE LABEL, EXPORT: "We provide private label manufacturing, custom contract packaging, and bulk export supplies starting from 50kg MOQs."
+
+BRAND, LEGACY, HISTORY, FOUNDER: "Founded in 1932 by Late Shri P. Subramanian in Tirunelveli, Y.G® has over 90+ years of trust and is FSSAI certified."

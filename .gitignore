@@ -1,0 +1,51 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dependencies & build output
+node_modules
+dist
+dist-ssr
+*.local
+
+# Test artifacts
+test-results
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# --- Secrets & environment-specific config ---
+# env.php holds a real Gemini API key locally — never commit it.
+# backend/config/env.example.php (tracked) shows the expected shape instead.
+backend/config/env.php
+.env
+.env.local
+.env.*.local
+
+# PhonePe OAuth token cache written to disk at runtime (contains a live
+# bearer token when present) — see PHONEPE_TOKEN_CACHE_FILE in phonepe.php.
+backend/config/certs/.phonepe_token_cache_*.json
+
+# --- Working notes, not part of the deployable app ---
+# Superseded/duplicate planning docs from early development (README.md is
+# the canonical project doc). Kept on disk, just not version-controlled.
+project tracker.md
+project_tracker.md
+status.md
+staus.md
+extracted_doc.txt
+YGHing_Website_Content_Analysis.docx

@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  
+  <!-- Homepage -->
+  <url>
+    <loc>https://yghing.com/</loc>
+    <lastmod>2026-08-03</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://yghing.com/images/asafoetida_cake.webp</image:loc>
+      <image:title>Y.G Premium Asafoetida &amp; Health Mix Manufacturer Since 1932</image:title>
+    </image:image>
+  </url>
+
+  <!-- Products Catalog Page -->
+  <url>
+    <loc>https://yghing.com/products</loc>
+    <lastmod>2026-08-03</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+  </url>
+
+  <!-- Individual Product: Y.G 500g Multigrain Health Mix -->
+  <url>
+    <loc>https://yghing.com/products/yg-hm-500</loc>
+    <lastmod>2026-08-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://yghing.com/images/health_mix.webp</image:loc>
+      <image:title>Y.G 500g Multigrain Health Mix 27 Ingredients</image:title>
+    </image:image>
+  </url>
+
+  <!-- Individual Product: Y.G Premium Asafoetida Cake 100g -->
+  <url>
+    <loc>https://yghing.com/products/yg-ac-100</loc>
+    <lastmod>2026-08-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://yghing.com/images/asafoetida_cake.webp</image:loc>
+      <image:title>Y.G Premium Asafoetida Cake 100g Jar</image:title>
+    </image:image>
+  </url>
+
+  <!-- Individual Product: Y.G Gold Compounded Asafoetida Powder 50g -->
+  <url>
+    <loc>https://yghing.com/products/yg-ap-50</loc>
+    <lastmod>2026-08-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://yghing.com/images/hing_powder.webp</image:loc>
+      <image:title>Y.G Gold Compounded Asafoetida Powder 50g</image:title>
+    </image:image>
+  </url>
+
+  <!-- Individual Product: Y.G Natural Sambrani Cup Dhoop -->
+  <url>
+    <loc>https://yghing.com/products/yg-sb-100</loc>
+    <lastmod>2026-08-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://yghing.com/images/asafoetida_cake.webp</image:loc>
+      <image:title>Y.G Herbal Natural Sambrani Cup Dhoop</image:title>
+    </image:image>
+  </url>
+
+  <!-- Individual Product: Y.G Premium Asafoetida Cake 50g -->
+  <url>
+    <loc>https://yghing.com/products/yg-ac-50</loc>
+    <lastmod>2026-08-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://yghing.com/images/asafoetida_cake.webp</image:loc>
+      <image:title>Y.G Premium Asafoetida Cake 50g Jar</image:title>
+    </image:image>
+  </url>
+
+  <!-- About Us Page -->
+  <url>
+    <loc>https://yghing.com/about</loc>
+    <lastmod>2026-08-03</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+
+  <!-- White Labeling & B2B Wholesale Page -->
+  <url>
+    <loc>https://yghing.com/white-labeling</loc>
+    <lastmod>2026-08-03</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+
+  <!-- Contact Us & Factory Location Page -->
+  <url>
+    <loc>https://yghing.com/contact</loc>
+    <lastmod>2026-08-03</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+
+</urlset>
