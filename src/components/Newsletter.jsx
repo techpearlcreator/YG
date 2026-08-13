@@ -25,10 +25,10 @@ export default function Newsletter({ onSubscribeEmail }) {
   };
 
   return (
-    <section className="py-12 bg-gradient-to-r from-amber-600 via-amber-700 to-amber-800 text-white relative overflow-hidden">
+    <section className="py-12 bg-gradient-to-r from-amber-50 via-amber-100 to-amber-50 text-slate-900 relative overflow-hidden">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-8 bg-amber-900/40 p-8 rounded-3xl border border-amber-500/30 backdrop-blur-xs">
-          
+        <div className="flex flex-col md:flex-row items-center justify-between gap-8 bg-amber-900/90 p-8 rounded-3xl border border-amber-700/50 backdrop-blur-xs">
+
           <div className="space-y-2 text-center md:text-left">
             <div className="inline-flex items-center gap-1.5 bg-amber-500/30 text-amber-200 text-xs font-bold px-3 py-1 rounded-full border border-amber-400/40">
               <Gift className="w-3.5 h-3.5 text-amber-300" />

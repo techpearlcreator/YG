@@ -31,3 +31,19 @@ function getJsonInput() {
     }
     return sanitizeInput($_POST);
 }
+
+// Reduces a phone number to a bare 10-digit form so login/register never
+// depend on the caller typing it identically both times. Without this,
+// "+91 98765 43210" at signup and "9876543210" at login are different
+// strings to an exact `WHERE phone = ?` match, so a real account looks
+// like it "doesn't exist" purely because of formatting, not because it's
+// actually missing.
+function normalizePhone($raw) {
+    $digits = preg_replace('/\D+/', '', (string)$raw);
+    if (strlen($digits) === 12 && substr($digits, 0, 2) === '91') {
+        $digits = substr($digits, 2);
+    } elseif (strlen($digits) === 11 && substr($digits, 0, 1) === '0') {
+        $digits = substr($digits, 1);
+    }
+    return $digits;
+}

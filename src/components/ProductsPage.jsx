@@ -3,12 +3,19 @@ import { ShoppingBag, Eye, Heart, Star, Search, SlidersHorizontal, Package, Flam
 import { PRODUCTS_DATA } from '../data/productsData';
 import { apiService } from '../services/api';
 
-export default function ProductsPage({ onAddToCart, onBuyNow, onQuickView, toggleWishlist, wishlist, productsList, initialCategory = 'All' }) {
+export default function ProductsPage({ onAddToCart, onBuyNow, onQuickView, toggleWishlist, wishlist, productsList, catalogLoading, initialCategory = 'All' }) {
   const [activeCategory, setActiveCategory] = useState(initialCategory || 'All');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('featured');
-  
-  const getCatalog = () => (productsList && productsList.length > 0) ? productsList : PRODUCTS_DATA;
+  const [showCombosOnly, setShowCombosOnly] = useState(false);
+
+  // While the real catalog is still loading, show nothing rather than the
+  // bundled demo products — defaulting straight to PRODUCTS_DATA here caused
+  // a visible flash of the wrong product images on every refresh, since the
+  // real catalog almost always replaces it a moment later anyway.
+  const getCatalog = () => (productsList && productsList.length > 0)
+    ? productsList
+    : (catalogLoading ? [] : PRODUCTS_DATA);
 
   const [productList, setProductList] = useState(getCatalog());
 
@@ -41,8 +48,10 @@ export default function ProductsPage({ onAddToCart, onBuyNow, onQuickView, toggl
   // as a product uses it — no separate list to keep in sync.
   const CATEGORIES = ['All', ...Array.from(new Set(productList.map(p => p.category).filter(Boolean))).sort()];
 
-  // Filter products by Category & Search
+  // Filter products by Category & Search (or, when the Combo Packs toggle is
+  // on, ignore category entirely and show only combo products)
   let products = productList.filter(p => {
+    if (showCombosOnly) return !!p.isCombo;
     const matchesCategory = activeCategory === 'All' || p.category === activeCategory;
     const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           (p.category && p.category.toLowerCase().includes(searchQuery.toLowerCase()));
@@ -65,17 +74,17 @@ export default function ProductsPage({ onAddToCart, onBuyNow, onQuickView, toggl
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6 sm:space-y-10">
         
         {/* Page Banner Header */}
-        <div className="bg-gradient-to-r from-amber-950 via-amber-900 to-amber-950 rounded-2xl sm:rounded-3xl p-6 sm:p-10 text-white shadow-2xl relative overflow-hidden border border-amber-800">
+        <div className="bg-gradient-to-r from-amber-50 via-amber-100 to-amber-50 rounded-2xl sm:rounded-3xl p-6 sm:p-10 text-slate-900 shadow-2xl relative overflow-hidden border border-amber-200">
           <div className="absolute top-0 right-0 w-80 h-80 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-          
+
           <div className="relative z-10 max-w-3xl space-y-2.5">
-            <span className="inline-flex items-center gap-1.5 text-[10px] sm:text-xs font-bold text-amber-300 uppercase tracking-widest bg-amber-900/80 px-3 py-1 rounded-full border border-amber-700">
+            <span className="inline-flex items-center gap-1.5 text-[10px] sm:text-xs font-bold text-amber-100 uppercase tracking-widest bg-amber-900/90 px-3 py-1 rounded-full border border-amber-700">
               <Package className="w-3.5 h-3.5" /> Full Catalog & Shop
             </span>
-            <h1 className="text-2xl sm:text-4xl font-extrabold font-serif-heading text-white">
+            <h1 className="text-2xl sm:text-4xl font-extrabold font-serif-heading text-slate-900">
               Our Products Collection
             </h1>
-            <p className="text-xs sm:text-sm text-amber-200/90 leading-relaxed">
+            <p className="text-xs sm:text-sm text-amber-800/90 leading-relaxed">
               Discover authentic 100% vegetarian Asafoetida (Hing), multigrain Health Mix powders, and aromatic Sambrani resin cups crafted with 90+ years of legacy.
             </p>
           </div>
@@ -99,14 +108,24 @@ export default function ProductsPage({ onAddToCart, onBuyNow, onQuickView, toggl
 
             {/* Category Filter Pills */}
             <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 w-full lg:w-auto">
+              <button
+                onClick={() => setShowCombosOnly(prev => !prev)}
+                className={`px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 ${
+                  showCombosOnly
+                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                    : 'bg-emerald-800/90 text-emerald-50 border border-emerald-700 hover:bg-emerald-900'
+                }`}
+              >
+                🎁 Combo Packs
+              </button>
               {CATEGORIES.map(cat => (
                 <button
                   key={cat}
-                  onClick={() => setActiveCategory(cat)}
+                  onClick={() => { setActiveCategory(cat); setShowCombosOnly(false); }}
                   className={`px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-bold transition-all ${
-                    activeCategory === cat
+                    !showCombosOnly && activeCategory === cat
                       ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
-                      : 'bg-amber-50/60 text-slate-700 border border-amber-200 hover:bg-amber-100'
+                      : 'bg-amber-800/90 text-amber-50 border border-amber-700 hover:bg-amber-900'
                   }`}
                 >
                   {cat}
@@ -144,7 +163,18 @@ export default function ProductsPage({ onAddToCart, onBuyNow, onQuickView, toggl
         </div>
 
         {/* Flipkart-Style 2-Column Square Product Grid */}
-        {products.length > 0 ? (
+        {products.length === 0 && catalogLoading ? (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+            {[0, 1, 2, 3, 4, 5, 6, 7].map(i => (
+              <div key={i} className="bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-4 border border-amber-100 animate-pulse space-y-3">
+                <div className="aspect-square bg-amber-50 rounded-xl sm:rounded-2xl" />
+                <div className="h-3 bg-amber-50 rounded w-2/3" />
+                <div className="h-3 bg-amber-50 rounded w-1/2" />
+                <div className="h-8 bg-amber-50 rounded-xl" />
+              </div>
+            ))}
+          </div>
+        ) : products.length > 0 ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
             {products.map(product => {
               const isWishlisted = wishlist.includes(product.id);
@@ -158,7 +188,7 @@ export default function ProductsPage({ onAddToCart, onBuyNow, onQuickView, toggl
                   
                   {/* Top Badges & Wishlist Trigger */}
                   <div className="flex items-center justify-between gap-1 mb-2">
-                    <span className="bg-amber-100 text-amber-900 text-[9px] sm:text-[10px] font-extrabold px-2 py-0.5 sm:py-1 rounded-full uppercase tracking-wider">
+                    <span className="bg-amber-800 text-amber-50 text-[9px] sm:text-[10px] font-extrabold px-2 py-0.5 sm:py-1 rounded-full uppercase tracking-wider">
                       {product.badge}
                     </span>
 
@@ -234,7 +264,7 @@ export default function ProductsPage({ onAddToCart, onBuyNow, onQuickView, toggl
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-2">
                       <button
                         onClick={() => onAddToCart(product)}
-                        className="w-full bg-amber-100 text-amber-950 hover:bg-amber-200 font-bold text-[11px] sm:text-xs py-2 rounded-lg sm:rounded-xl transition flex items-center justify-center gap-1"
+                        className="w-full bg-amber-800 text-amber-50 hover:bg-amber-900 font-bold text-[11px] sm:text-xs py-2 rounded-lg sm:rounded-xl transition flex items-center justify-center gap-1"
                       >
                         <ShoppingBag className="w-3 h-3" />
                         <span>Add</span>

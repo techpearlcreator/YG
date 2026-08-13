@@ -15,10 +15,9 @@ $customerName = trim($input['customer_name'] ?? 'Verified Buyer');
 $ratingProvided = isset($input['rating']);
 $rating = intval($input['rating'] ?? 5);
 $comment = trim($input['comment'] ?? '');
-// Reviews flagged as containing sensitive words are submitted for admin
-// moderation instead of auto-publishing — default stays 1 (auto-approved)
-// for the normal path.
-$isApproved = isset($input['is_approved']) ? (intval($input['is_approved']) ? 1 : 0) : 1;
+// Every review goes to the admin moderation queue before it's public — the
+// server never trusts a client-omitted flag as implicit auto-approval.
+$isApproved = isset($input['is_approved']) ? (intval($input['is_approved']) ? 1 : 0) : 0;
 
 if (!$productId || empty($comment)) {
     sendJsonResponse(false, 'Product ID and review message are required.', null, 400);
@@ -51,9 +50,7 @@ if ($success) {
         recalculateProductRating($pdo, $productId);
     }
 
-    sendJsonResponse(true, $isApproved
-        ? 'Thank you! Your product review has been submitted.'
-        : 'Your review contains flagged wording and has been sent for admin approval before it appears publicly.', [
+    sendJsonResponse(true, 'Thank you! Your review has been submitted and will appear after admin approval.', [
         'review_id' => $newReviewId
     ], 201);
 } else {

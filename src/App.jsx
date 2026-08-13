@@ -6,11 +6,14 @@ import HotSellingProducts from './components/HotSellingProducts';
 import ProductsPage from './components/ProductsPage';
 import AboutPage from './components/AboutPage';
 import WhiteLabelingPage from './components/WhiteLabelingPage';
+import ExportPage from './components/ExportPage';
 import ContactPage from './components/ContactPage';
 import TestimonialsAndSocial from './components/TestimonialsAndSocial';
+import CertificationsAndMarkets from './components/CertificationsAndMarkets';
 import Newsletter from './components/Newsletter';
 import ProductModal from './components/ProductModal';
 import AuthModal from './components/AuthModal';
+import RewardsPanel from './components/RewardsPanel';
 import WishlistModal from './components/WishlistModal';
 import Footer from './components/Footer';
 import Chatbot from './components/Chatbot';
@@ -57,7 +60,16 @@ export default function App() {
   // a real object until the catalog/blog list has loaded.
   const [pendingProductId, setPendingProductId] = useState(initialRoute.productId || null);
   const [pendingBlogSlug, setPendingBlogSlug] = useState(initialRoute.blogSlug || null);
-  const [allProducts, setAllProducts] = useState(PRODUCTS_DATA);
+  // Starts empty (not the bundled demo catalog) so a fast, healthy backend
+  // never causes a visible "flash" of the wrong products/images on refresh —
+  // several child components fall back to the bundled PRODUCTS_DATA
+  // whenever they're handed an empty list, so seeding this with that same
+  // bundled data up front just relocates the flash rather than fixing it.
+  // `catalogLoading` tells those children "we haven't checked yet" so they
+  // can show nothing/a skeleton instead, and only reach for the bundled
+  // fallback once the backend is genuinely confirmed unreachable below.
+  const [allProducts, setAllProducts] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
   const [isBackendOffline, setIsBackendOffline] = useState(false);
 
   // Clear legacy localStorage product caches so image flickers don't occur on refresh
@@ -73,25 +85,55 @@ export default function App() {
     async function loadDbData() {
       const connected = await apiService.isBackendConnected();
       setIsBackendOffline(!connected);
-      if (!connected) return;
+      if (!connected) {
+        // Genuinely unreachable — this is the one case the bundled demo
+        // catalog/blogs are meant for, so fall back to them explicitly
+        // instead of leaving the page empty.
+        setAllProducts(prev => (prev.length > 0 ? prev : PRODUCTS_DATA));
+        setAllBlogs(prev => (prev.length > 0 ? prev : DEFAULT_BLOGS));
+        setCatalogLoading(false);
+        return;
+      }
 
       try {
+        // A successful fetch that legitimately returns zero rows (every
+        // product deactivated, every blog post deleted, no reviews yet) is
+        // real data, not a failed fetch — apiService.fetchX already returns
+        // null (not []) when the fetch itself fails, so Array.isArray is
+        // the correct check here. Requiring .length > 0 as well meant a
+        // genuinely empty table could never override the bundled demo
+        // content (PRODUCTS_DATA / DEFAULT_BLOGS / demo reviews), which is
+        // exactly what happened with blogs: the database has 0 real posts,
+        // so the public site kept showing the 3 fake ones forever, while
+        // the admin panel (already fixed) correctly showed empty.
         const dbProducts = await apiService.fetchProducts();
-        if (dbProducts && Array.isArray(dbProducts) && dbProducts.length > 0) {
+        if (Array.isArray(dbProducts)) {
           setAllProducts(dbProducts);
+        } else {
+          // Backend reported "connected" but this particular fetch still
+          // failed (a transient error, not a genuine outage) — fall back to
+          // the bundled catalog rather than leaving the page with nothing,
+          // but only if nothing real is already showing.
+          setAllProducts(prev => (prev.length > 0 ? prev : PRODUCTS_DATA));
         }
         // Note: inquiries and newsletter subscribers are admin-only data and are
         // NOT fetched here — a public visitor has no admin session to fetch them
         // with. AdminDashboard fetches both itself once actually logged in.
-        const dbBlogs = await apiService.fetchBlogs();
-        if (dbBlogs && Array.isArray(dbBlogs) && dbBlogs.length > 0) {
+        const dbBlogs = await apiService.fetchBlogs(currentUser?.token);
+        if (Array.isArray(dbBlogs)) {
           setAllBlogs(dbBlogs);
+        } else {
+          setAllBlogs(prev => (prev.length > 0 ? prev : DEFAULT_BLOGS));
         }
         const dbReviews = await apiService.fetchProductReviews();
-        if (dbReviews && Array.isArray(dbReviews) && dbReviews.length > 0) {
+        if (Array.isArray(dbReviews)) {
           setAllReviews(dbReviews);
         }
-      } catch (e) {}
+      } catch (e) {
+        setAllProducts(prev => (prev.length > 0 ? prev : PRODUCTS_DATA));
+      } finally {
+        setCatalogLoading(false);
+      }
     }
 
     loadDbData();
@@ -100,6 +142,18 @@ export default function App() {
       loadDbData();
     };
     window.addEventListener('yg_data_updated', syncProducts);
+
+    // 'yg_data_updated' is a same-window CustomEvent, so it only reaches the
+    // tab that made the admin change. The native 'storage' event fires in
+    // every OTHER tab/window sharing this origin whenever localStorage
+    // changes (never in the tab that set it), so pairing the two covers both
+    // cases: same-tab admin edits AND admin open in a separate tab from the
+    // public storefront, which would otherwise keep showing stale data
+    // until a manual reload.
+    const syncAcrossTabs = (e) => {
+      if (e.key === 'yg_data_sync_tick') loadDbData();
+    };
+    window.addEventListener('storage', syncAcrossTabs);
 
     // If the backend was unreachable, keep retrying in the background so the
     // storefront recovers automatically once it comes back — instead of
@@ -110,6 +164,7 @@ export default function App() {
 
     return () => {
       window.removeEventListener('yg_data_updated', syncProducts);
+      window.removeEventListener('storage', syncAcrossTabs);
       clearInterval(retryTimer);
     };
   }, [isBackendOffline]);
@@ -148,15 +203,7 @@ export default function App() {
   const [cart, setCart] = useState(() => {
     try {
       const saved = localStorage.getItem('yg_customer_cart');
-      return saved ? JSON.parse(saved) : [
-        {
-          id: 'yg-hm-500',
-          name: 'Buy Y.G 500g Health Mix (+ Free 50g Premium Hing Powder)',
-          price: 335,
-          quantity: 1,
-          image: '/images/health_mix.webp'
-        }
-      ];
+      return saved ? JSON.parse(saved) : [];
     } catch (e) {
       return [];
     }
@@ -190,9 +237,9 @@ export default function App() {
   const [wishlist, setWishlist] = useState(() => {
     try {
       const saved = localStorage.getItem('yg_customer_wishlist');
-      return saved ? JSON.parse(saved) : ['yg-ac-100'];
+      return saved ? JSON.parse(saved) : [];
     } catch (e) {
-      return ['yg-ac-100'];
+      return [];
     }
   });
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
@@ -260,6 +307,17 @@ export default function App() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authInitialTab, setAuthInitialTab] = useState('login');
   const [authPromptReason, setAuthPromptReason] = useState('');
+  const [isRewardsPanelOpen, setIsRewardsPanelOpen] = useState(false);
+  // Captured once on load so a shared referral link (?ref=CODE) survives
+  // through to whenever the visitor actually signs up, not just if they
+  // happen to sign up on this exact page load.
+  const [pendingReferralCode] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('ref') || '';
+    } catch (e) {
+      return '';
+    }
+  });
 
   // Admin Portal State with localStorage session persistence on refresh
   const [adminUser, setAdminUser] = useState(() => {
@@ -397,32 +455,31 @@ export default function App() {
   // silently keep whichever price was added first.
   const cartLineKey = (item) => `${item.id}::${item.selectedVariant?.id || 'std'}`;
 
-  const handleAddToCart = (product, quantity = 1) => {
-    // Every add-to-cart path (product cards, quick-add, the modal's variant
-    // picker, Buy Now) funnels through here, so this is the one place stock
-    // actually gets enforced instead of letting a customer order more units
-    // than exist. A product/variant with no known stock figure (undefined)
-    // is treated as unlimited rather than blocked.
+  // Adds a single resolved line (a real product, never the combo container
+  // itself) into a working cart array, clamped to real stock. Shared by the
+  // normal single-product path and the combo-unpacking path below so both
+  // get identical stock enforcement and merge-with-existing-line behavior.
+  const addSingleLineToCart = (workingCart, product, quantity, idOverride) => {
     const maxStock = (product.available === undefined || product.available === null)
       ? Infinity
       : Number(product.available);
 
-    const key = cartLineKey(product);
-    const existing = cart.find(item => cartLineKey(item) === key);
+    const lineItem = idOverride ? { ...product, id: idOverride } : product;
+    const key = cartLineKey(lineItem);
+    const existing = workingCart.find(item => cartLineKey(item) === key);
     const currentQty = existing ? existing.quantity : 0;
     const desiredQty = currentQty + quantity;
     const finalQty = Math.min(desiredQty, maxStock);
     const clamped = finalQty < desiredQty;
 
     if (finalQty <= currentQty) {
-      showToast(`"${product.name.slice(0, 25)}..." is out of stock.`);
-      return;
+      return { cart: workingCart, added: false, clamped: false, outOfStock: true, name: product.name, finalQty, maxStock };
     }
 
-    const updated = existing
-      ? cart.map(item => cartLineKey(item) === key ? { ...item, quantity: finalQty } : item)
-      : [...cart, {
-          id: product.id,
+    const nextCart = existing
+      ? workingCart.map(item => cartLineKey(item) === key ? { ...item, quantity: finalQty } : item)
+      : [...workingCart, {
+          id: lineItem.id,
           name: product.name,
           price: product.price || product.sale_price,
           mrp: product.mrp,
@@ -432,14 +489,114 @@ export default function App() {
           selectedVariant: product.selectedVariant || null,
           quantity: finalQty,
           image: product.image,
+          comboSource: product.comboSource || null,
           available: Number.isFinite(maxStock) ? maxStock : undefined
         }];
 
-    setCart(updated);
-    localStorage.setItem('yg_customer_cart', JSON.stringify(updated));
+    return { cart: nextCart, added: true, clamped, outOfStock: false, name: product.name, finalQty, maxStock };
+  };
 
-    if (clamped) {
-      showToast(`Only ${maxStock} of "${product.name.slice(0, 25)}..." available — added the max to your cart.`);
+  const handleAddToCart = (product, quantity = 1) => {
+    // Every add-to-cart path (product cards, quick-add, the modal's variant
+    // picker, Buy Now) funnels through here, so this is the one place stock
+    // actually gets enforced instead of letting a customer order more units
+    // than exist. A product/variant with no known stock figure (undefined)
+    // is treated as unlimited rather than blocked.
+
+    // A combo is never added as one opaque cart line — it's unpacked into
+    // its real constituent products so the customer can see exactly what
+    // they're buying and manage each item's quantity individually. The
+    // combo's own bundle price is preserved by prorating it across the
+    // resolved items in proportion to their normal retail prices, rather
+    // than charging each at full price (which would silently erase the
+    // combo discount the customer was actually buying).
+    if (product.isCombo && Array.isArray(product.comboItems) && product.comboItems.length > 0) {
+      const resolved = product.comboItems.map(ci => {
+        const catalogMatch = allProducts.find(p => String(p.id) === String(ci.product_id));
+        if (!catalogMatch) return null;
+        let unitPrice = Number(catalogMatch.price ?? catalogMatch.sale_price ?? 0);
+        let variantStock = catalogMatch.available;
+        let variantName = null;
+        if (ci.variant_name && Array.isArray(catalogMatch.variants)) {
+          const v = catalogMatch.variants.find(v => v.name === ci.variant_name);
+          if (v) {
+            unitPrice = Number(v.price ?? v.sale_price ?? unitPrice);
+            variantStock = v.stock ?? variantStock;
+            variantName = v.name;
+          }
+        }
+        return {
+          catalogMatch, unitPrice, variantStock, variantName,
+          comboQty: Math.max(1, Number(ci.quantity) || 1)
+        };
+      }).filter(Boolean);
+
+      if (resolved.length === 0) {
+        showToast(`Could not add "${product.name.slice(0, 25)}..." — its combo items are no longer available.`);
+        return;
+      }
+
+      const naturalTotal = resolved.reduce((sum, r) => sum + r.unitPrice * r.comboQty, 0);
+      const bundleTotal = Number(product.price || product.sale_price || naturalTotal);
+      const prorationRatio = naturalTotal > 0 ? bundleTotal / naturalTotal : 1;
+
+      let workingCart = cart;
+      let anyAdded = false;
+      let anyClamped = false;
+      const outOfStockNames = [];
+
+      for (const r of resolved) {
+        const proratedUnitPrice = Math.round(r.unitPrice * prorationRatio * 100) / 100;
+        const lineProduct = {
+          ...r.catalogMatch,
+          price: proratedUnitPrice,
+          sale_price: proratedUnitPrice,
+          mrp: r.catalogMatch.mrp,
+          discount: 0,
+          available: r.variantStock,
+          selectedVariant: r.variantName ? { id: r.variantName, name: r.variantName } : null,
+          comboSource: product.name
+        };
+        // Distinct cart line id so this combo-derived line never merges
+        // with (and silently reprices) a standalone purchase of the same
+        // product the customer bought separately at full price.
+        const idOverride = `${r.catalogMatch.id}-combo-${product.id}${r.variantName ? '-' + r.variantName : ''}`;
+        const result = addSingleLineToCart(workingCart, lineProduct, r.comboQty * quantity, idOverride);
+        workingCart = result.cart;
+        if (result.added) anyAdded = true;
+        if (result.clamped) anyClamped = true;
+        if (result.outOfStock) outOfStockNames.push(result.name);
+      }
+
+      if (!anyAdded) {
+        showToast(`"${product.name.slice(0, 25)}..." is out of stock.`);
+        return;
+      }
+
+      setCart(workingCart);
+      localStorage.setItem('yg_customer_cart', JSON.stringify(workingCart));
+
+      if (outOfStockNames.length > 0) {
+        showToast(`Added what's available from "${product.name.slice(0, 25)}..." — ${outOfStockNames.join(', ')} ${outOfStockNames.length > 1 ? 'are' : 'is'} out of stock.`);
+      } else if (anyClamped) {
+        showToast(`Added items from "${product.name.slice(0, 25)}..." to cart — some quantities were capped by available stock.`);
+      } else {
+        showToast(`Added all ${resolved.length} items from "${product.name.slice(0, 25)}..." to your cart!`);
+      }
+      return;
+    }
+
+    const result = addSingleLineToCart(cart, product, quantity);
+    if (!result.added) {
+      showToast(`"${product.name.slice(0, 25)}..." is out of stock.`);
+      return;
+    }
+
+    setCart(result.cart);
+    localStorage.setItem('yg_customer_cart', JSON.stringify(result.cart));
+
+    if (result.clamped) {
+      showToast(`Only ${result.maxStock} of "${product.name.slice(0, 25)}..." available — added the max to your cart.`);
     } else {
       showToast(`Added "${product.name.slice(0, 25)}..." to cart!`);
     }
@@ -547,6 +704,7 @@ export default function App() {
   let seoCanonical = 'https://yghing.com/';
   let seoOgImage = 'https://yghing.com/images/asafoetida_cake.webp';
   let breadcrumbs = null;
+  let seoArticle = null;
 
   if (selectedProduct) {
     seoTitle = `${selectedProduct.name} | Y.G® Pure Hing & Spices Since 1932`;
@@ -576,11 +734,19 @@ export default function App() {
     ];
   } else if (activePage === 'white-labeling') {
     seoTitle = 'B2B Asafoetida Wholesale & White Label Private Labeling | Y.G®';
-    seoDesc = 'Partner with Y.G® Mayil Agro Foods for bulk Asafoetida (Hing) supply, private label packaging, and international export contracts. FSSAI & MSME certified factory.';
+    seoDesc = 'Partner with Y.G® Mayil Agro Foods for bulk Asafoetida (Hing) supply and private label packaging. FSSAI & MSME certified factory.';
     seoCanonical = 'https://yghing.com/white-labeling';
     breadcrumbs = [
       { name: 'Home', url: 'https://yghing.com/' },
-      { name: 'White Labeling & Exports', url: 'https://yghing.com/white-labeling' }
+      { name: 'White Labeling', url: 'https://yghing.com/white-labeling' }
+    ];
+  } else if (activePage === 'export') {
+    seoTitle = 'Asafoetida Export From India | International Trade | Y.G®';
+    seoDesc = 'Y.G® Mayil Agro Foods exports pure compounded Asafoetida (Hing) resin cakes and powders to 15+ countries across the Middle East, North America, Southeast Asia, and Europe.';
+    seoCanonical = 'https://yghing.com/export';
+    breadcrumbs = [
+      { name: 'Home', url: 'https://yghing.com/' },
+      { name: 'Export', url: 'https://yghing.com/export' }
     ];
   } else if (activePage === 'contact') {
     seoTitle = 'Contact Y.G® Brand | Factory & Registered Office Tirunelveli';
@@ -597,6 +763,7 @@ export default function App() {
       seoTitle = `${openBlogPost.title} | Y.G® Blog`;
       seoDesc = openBlogPost.excerpt || seoDesc;
       if (openBlogPost.image) seoOgImage = openBlogPost.image.startsWith('http') ? openBlogPost.image : `https://yghing.com${openBlogPost.image}`;
+      seoArticle = openBlogPost;
     }
     breadcrumbs = [
       { name: 'Home', url: 'https://yghing.com/' },
@@ -631,6 +798,7 @@ export default function App() {
         product={selectedProduct}
         breadcrumbs={breadcrumbs}
         faqItems={faqList}
+        article={seoArticle}
       />
 
       {/* Offline/stale-data indicator — the storefront had no visibility into
@@ -665,6 +833,8 @@ export default function App() {
         onOpenAuth={handleOpenAuth}
         onLogout={handleUserLogout}
         productsList={allProducts}
+        catalogLoading={catalogLoading}
+        onOpenRewards={() => setIsRewardsPanelOpen(true)}
       />
 
       {/* Main Page Content */}
@@ -691,6 +861,7 @@ export default function App() {
               toggleWishlist={toggleWishlist}
               wishlist={wishlist}
               productsList={allProducts}
+              catalogLoading={catalogLoading}
               onViewAllProducts={() => {
                 setProductsInitialCategory('All');
                 setActivePage('products');
@@ -700,6 +871,9 @@ export default function App() {
 
             {/* Reviews & Social Proof */}
             <TestimonialsAndSocial />
+
+            {/* Certifications & Marketplace Presence */}
+            <CertificationsAndMarkets />
 
             {/* Newsletter Signup */}
             <Newsletter onSubscribeEmail={handleSubscribeEmail} />
@@ -714,6 +888,7 @@ export default function App() {
             toggleWishlist={toggleWishlist}
             wishlist={wishlist}
             productsList={allProducts}
+            catalogLoading={catalogLoading}
             initialCategory={productsInitialCategory}
           />
         )}
@@ -727,6 +902,8 @@ export default function App() {
             initialBlogs={allBlogs}
             initialSlug={pendingBlogSlug}
             onSelectBlog={(blog) => setReadingBlogSlug(blog ? blog.slug : null)}
+            currentUser={currentUser}
+            onOpenAuth={handleOpenAuth}
           />
         )}
 
@@ -735,7 +912,11 @@ export default function App() {
         )}
 
         {activePage === 'white-labeling' && (
-          <WhiteLabelingPage />
+          <WhiteLabelingPage productsList={allProducts} />
+        )}
+
+        {activePage === 'export' && (
+          <ExportPage />
         )}
 
         {activePage === 'contact' && (
@@ -816,7 +997,12 @@ export default function App() {
         onGuestLogin={handleUserLogin}
         initialTab={authInitialTab}
         promptReason={authPromptReason}
+        referralCode={pendingReferralCode}
       />
+
+      {isRewardsPanelOpen && (
+        <RewardsPanel currentUser={currentUser} onClose={() => setIsRewardsPanelOpen(false)} />
+      )}
 
       {/* Floating E-Commerce Chatbot */}
       <Chatbot
@@ -826,6 +1012,7 @@ export default function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         productsList={allProducts}
+        currentUser={currentUser}
       />
     </div>
   );

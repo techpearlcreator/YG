@@ -193,8 +193,8 @@ export default function TrackOrderPage({ initialSearchQuery = '', onNavigateToSt
         
         {/* TOP HERO HEADER */}
         <div className="text-center space-y-3">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold uppercase tracking-wider shadow-xs">
-            <Truck size={14} className="text-amber-700 animate-pulse" />
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-800 border border-amber-700 text-amber-50 text-xs font-bold uppercase tracking-wider shadow-xs">
+            <Truck size={14} className="text-amber-200 animate-pulse" />
             <span>Y.G® Real-Time Order Tracking</span>
           </div>
 

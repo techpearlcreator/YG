@@ -40,6 +40,17 @@ backend/config/env.php
 # bearer token when present) — see PHONEPE_TOKEN_CACHE_FILE in phonepe.php.
 backend/config/certs/.phonepe_token_cache_*.json
 
+# --- Deployment artifacts, not part of the source tree ---
+# Contains a real production data export (customers/orders/admin password
+# hash) and packaged .tar.gz/.zip bundles built for a specific cPanel push —
+# regenerate from source + deploy/production_*.sql template as needed, never
+# commit the real export.
+deploy/
+
+# Chatbot conversation log written at runtime (may contain real customer
+# messages) — not source, not meant to be version-controlled.
+backend/data/chatbot_logs.json
+
 # --- Working notes, not part of the deployable app ---
 # Superseded/duplicate planning docs from early development (README.md is
 # the canonical project doc). Kept on disk, just not version-controlled.

@@ -17,8 +17,68 @@ CREATE TABLE IF NOT EXISTS `users` (
   `pincode` VARCHAR(10) DEFAULT NULL,
   `role` ENUM('customer', 'guest') DEFAULT 'customer',
   `status` ENUM('active', 'suspended') DEFAULT 'active',
+  `referral_code` VARCHAR(20) UNIQUE DEFAULT NULL,
+  `referred_by_code` VARCHAR(20) DEFAULT NULL,
+  `points_balance` INT DEFAULT 0,
   `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table 1c: referrals — one row per referred signup, marked completed once
+-- the referred user's first order is paid. Pure tracking, no automatic
+-- reward — admin/referrals.php aggregates order counts per referral code
+-- for a human to decide on any bonus manually. `points_awarded` is legacy
+-- (unused since referrals stopped auto-crediting points).
+CREATE TABLE IF NOT EXISTS `referrals` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `referrer_user_id` INT NOT NULL,
+  `referred_user_id` INT NOT NULL UNIQUE,
+  `status` ENUM('pending', 'completed') DEFAULT 'pending',
+  `completed_at` DATETIME NULL,
+  `points_awarded` TINYINT(1) DEFAULT 0,
+  `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (`referrer_user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,
+  FOREIGN KEY (`referred_user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table 1d: coupons — admin-created, single-use-globally promo codes. Each
+-- code is a fixed-rupee discount consumed exactly once, the moment the
+-- order that redeemed it is confirmed paid (see helpers/coupons.php).
+CREATE TABLE IF NOT EXISTS `coupons` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `code` VARCHAR(50) NOT NULL UNIQUE,
+  `discount_amount` DECIMAL(10, 2) NOT NULL,
+  `status` ENUM('active', 'used', 'disabled') NOT NULL DEFAULT 'active',
+  `used_at` DATETIME NULL,
+  `used_by_order_id` INT NULL,
+  `created_by_admin_id` INT NULL,
+  `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table 1d: points_ledger — full audit trail; users.points_balance is a
+-- cached running total kept in sync inside the same transaction as each row.
+CREATE TABLE IF NOT EXISTS `points_ledger` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT NOT NULL,
+  `delta` INT NOT NULL,
+  `reason` VARCHAR(50) NOT NULL,
+  `reference_id` INT NULL,
+  `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table 1b: customer_sessions (Bearer token store for the new money-relevant
+-- customer surfaces — blog likes/submission, points, referral, redemption.
+-- Mirrors admin_sessions. Existing features like reviews/orders/wishlist
+-- deliberately keep their old client-trusted user_id pattern — only new
+-- surfaces where real value is at stake require a verified token.)
+CREATE TABLE IF NOT EXISTS `customer_sessions` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `token` VARCHAR(64) NOT NULL UNIQUE,
+  `user_id` INT NOT NULL,
+  `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+  `expires_at` DATETIME NOT NULL,
+  FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Table 2: admin_users (Administrators)
@@ -28,7 +88,8 @@ CREATE TABLE IF NOT EXISTS `admin_users` (
   `email` VARCHAR(150) NOT NULL UNIQUE,
   `password_hash` VARCHAR(255) NOT NULL,
   `name` VARCHAR(100) NOT NULL,
-  `role` ENUM('super_admin', 'manager') DEFAULT 'super_admin',
+  `role` ENUM('super_admin', 'manager', 'officer') DEFAULT 'super_admin',
+  `is_active` TINYINT(1) DEFAULT 1,
   `last_login` DATETIME DEFAULT NULL,
   `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -45,12 +106,25 @@ CREATE TABLE IF NOT EXISTS `admin_sessions` (
   FOREIGN KEY (`admin_id`) REFERENCES `admin_users`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Table 2c: admin_permissions (per-section access + "own items only" grants
+-- for the 'officer' role — super_admin/manager bypass this entirely)
+CREATE TABLE IF NOT EXISTS `admin_permissions` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `admin_id` INT NOT NULL,
+  `section` VARCHAR(50) NOT NULL,
+  `can_access` TINYINT(1) DEFAULT 0,
+  `own_only` TINYINT(1) DEFAULT 0,
+  UNIQUE KEY `unique_admin_section` (`admin_id`, `section`),
+  FOREIGN KEY (`admin_id`) REFERENCES `admin_users`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Table 3: categories
 CREATE TABLE IF NOT EXISTS `categories` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
   `name` VARCHAR(100) NOT NULL,
   `slug` VARCHAR(100) NOT NULL UNIQUE,
   `description` TEXT DEFAULT NULL,
+  `created_by_admin_id` INT NULL,
   `image` VARCHAR(255) DEFAULT NULL,
   `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -62,9 +136,11 @@ CREATE TABLE IF NOT EXISTS `products` (
   `name` VARCHAR(255) NOT NULL,
   `slug` VARCHAR(255) NOT NULL UNIQUE,
   `category_id` INT NOT NULL,
+  `created_by_admin_id` INT NULL,
   `description` TEXT DEFAULT NULL,
   `mrp` DECIMAL(10, 2) NOT NULL,
   `sale_price` DECIMAL(10, 2) NOT NULL,
+  `points_value` INT DEFAULT 0,
   `discount_percent` INT DEFAULT 0,
   `stock_quantity` INT DEFAULT 100,
   `sold_quantity` INT DEFAULT 0,
@@ -73,7 +149,9 @@ CREATE TABLE IF NOT EXISTS `products` (
   `badge` VARCHAR(50) DEFAULT NULL,
   `image` LONGTEXT NOT NULL,
   `gallery_json` LONGTEXT DEFAULT NULL,
+  `video_url` LONGTEXT DEFAULT NULL, -- holds an uploaded video as base64 data (drag-and-drop, no external URL), same pattern as `image`
   `variants_json` LONGTEXT DEFAULT NULL,
+  `combo_items_json` LONGTEXT DEFAULT NULL,
   `is_hot_selling` TINYINT(1) DEFAULT 0,
   `is_combo` TINYINT(1) DEFAULT 0,
   `is_active` TINYINT(1) DEFAULT 1,
@@ -104,6 +182,10 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `state` VARCHAR(100) DEFAULT 'Tamil Nadu',
   `pincode` VARCHAR(10) DEFAULT NULL,
   `total_amount` DECIMAL(10, 2) NOT NULL,
+  `points_redeemed` INT DEFAULT 0,
+  `points_discount` DECIMAL(10, 2) DEFAULT 0,
+  `coupon_code` VARCHAR(50) DEFAULT NULL,
+  `coupon_discount` DECIMAL(10, 2) DEFAULT 0,
   `payment_method` VARCHAR(50) DEFAULT 'PhonePe',
   `payment_status` ENUM('pending', 'paid', 'failed') DEFAULT 'pending',
   `transaction_id` VARCHAR(100) DEFAULT NULL,
@@ -168,7 +250,21 @@ CREATE TABLE IF NOT EXISTS `contact_messages` (
   `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Table 11: site_settings
+-- Table 10b: newsletter_subscribers — emails captured via the storefront's
+-- newsletter signup form.
+CREATE TABLE IF NOT EXISTS `newsletter_subscribers` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `email` VARCHAR(150) NOT NULL UNIQUE,
+  `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table 11: site_settings (also holds the points economy — seeded with
+-- points_per_blog=50, points_redeem_rate=1 [₹ per point],
+-- points_max_redeem_percent=20, points_min_redeem_threshold=100 [customer
+-- must have saved at least this many points before redeeming any] —
+-- admin-editable, not hardcoded, via backend/api/admin/rewards_settings.php.
+-- Referrals are pure order-count tracking now, no points — see referrals
+-- table and admin/referrals.php)
 CREATE TABLE IF NOT EXISTS `site_settings` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
   `setting_key` VARCHAR(100) NOT NULL UNIQUE,
@@ -195,6 +291,9 @@ CREATE TABLE IF NOT EXISTS `blogs` (
   `slug` VARCHAR(255) NOT NULL UNIQUE,
   `author` VARCHAR(100) DEFAULT 'Mayil Agro Culinary Team',
   `category` VARCHAR(100) DEFAULT 'Recipes & Wellness',
+  `created_by_admin_id` INT NULL,
+  `submitted_by_user_id` INT NULL,
+  `status` ENUM('approved', 'pending', 'rejected') DEFAULT 'approved',
   `excerpt` TEXT NOT NULL,
   `content` LONGTEXT NOT NULL,
   `image` LONGTEXT DEFAULT NULL,
@@ -202,6 +301,18 @@ CREATE TABLE IF NOT EXISTS `blogs` (
   `views` INT DEFAULT 0,
   `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Table 13b: blog_likes — one like per user per blog, enforced at the DB
+-- level so no application-level race condition can double-count a like.
+CREATE TABLE IF NOT EXISTS `blog_likes` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `blog_id` INT NOT NULL,
+  `user_id` INT NOT NULL,
+  `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `unique_blog_user` (`blog_id`, `user_id`),
+  FOREIGN KEY (`blog_id`) REFERENCES `blogs`(`id`) ON DELETE CASCADE,
+  FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Table 14: knowledge_chunks (RAG Knowledge Base Chunks)
@@ -256,6 +367,7 @@ CREATE TABLE IF NOT EXISTS `home_testimonials` (
   `rating` INT NOT NULL DEFAULT 5,
   `comment` TEXT NOT NULL,
   `is_active` TINYINT(1) DEFAULT 1,
+  `created_by_admin_id` INT NULL,
   `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

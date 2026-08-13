@@ -4,6 +4,8 @@ require_once '../../config/db.php';
 require_once '../../config/phonepe.php';
 require_once '../../helpers/response.php';
 require_once '../../helpers/pricing.php';
+require_once '../../helpers/rewards.php';
+require_once '../../helpers/coupons.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendJsonResponse(false, 'Method not allowed', null, 405);
@@ -21,6 +23,8 @@ $state = trim($input['state'] ?? 'Tamil Nadu');
 $pincode = trim($input['pincode'] ?? '');
 $items = $input['items'] ?? [];
 $frontendRedirectUrl = trim($input['redirect_url'] ?? '');
+$requestedRedeemPoints = intval($input['redeem_points'] ?? 0);
+$requestedCouponCode = trim($input['coupon_code'] ?? '');
 
 if (empty($customerName) || empty($customerPhone) || empty($shippingAddress)) {
     sendJsonResponse(false, 'Customer name, phone number, and delivery address are required', null, 400);
@@ -58,7 +62,20 @@ try {
 
     // Free shipping on all orders.
     $shippingFee = 0;
-    $grandTotal = $totalAmount + $shippingFee;
+
+    // Points redemption is validated against the user's real balance here,
+    // server-side — the client's requested amount is only ever a preview.
+    // Recorded on the order now; actually deducted from the user's balance
+    // only once phonepe_callback.php confirms payment (applyRedeemedPointsDeduction).
+    $redemption = calculatePointsRedemption($pdo, $userId, $requestedRedeemPoints, $totalAmount);
+    $remainingAfterPoints = max(0, $totalAmount - $redemption['discount']);
+
+    // Same rule for the coupon: looked up here for its real discount value,
+    // but not actually consumed (marked 'used') until payment is confirmed
+    // in phonepe_callback.php — this order is still 'pending' at this point
+    // and may never be paid.
+    $coupon = validateCoupon($pdo, $requestedCouponCode, $remainingAfterPoints);
+    $grandTotal = max(0, $remainingAfterPoints - $coupon['discount']) + $shippingFee;
 
     // Unique IDs for Merchant & Order
     $merchantTransactionId = 'MT' . time() . rand(1000, 9999);
@@ -66,13 +83,14 @@ try {
 
     // Save pending order to Database
     $stmt = $pdo->prepare("
-        INSERT INTO orders 
-        (order_number, user_id, customer_name, customer_email, customer_phone, shipping_address, city, state, pincode, total_amount, payment_method, payment_status, transaction_id, order_status) 
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PhonePe', 'pending', ?, 'pending')
+        INSERT INTO orders
+        (order_number, user_id, customer_name, customer_email, customer_phone, shipping_address, city, state, pincode, total_amount, points_redeemed, points_discount, coupon_code, coupon_discount, payment_method, payment_status, transaction_id, order_status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PhonePe', 'pending', ?, 'pending')
     ");
     $stmt->execute([
-        $orderNumber, $userId, $customerName, $customerEmail, $customerPhone, 
-        $shippingAddress, $city, $state, $pincode, $grandTotal, $merchantTransactionId
+        $orderNumber, $userId, $customerName, $customerEmail, $customerPhone,
+        $shippingAddress, $city, $state, $pincode, $grandTotal, $redemption['points'], $redemption['discount'],
+        $coupon['code'], $coupon['discount'], $merchantTransactionId
     ]);
 
     $orderId = $pdo->lastInsertId();
@@ -121,6 +139,10 @@ try {
             'order_number' => $orderNumber,
             'merchant_transaction_id' => $merchantTransactionId,
             'amount' => $grandTotal,
+            'points_redeemed' => $redemption['points'],
+            'points_discount' => $redemption['discount'],
+            'coupon_code' => $coupon['code'],
+            'coupon_discount' => $coupon['discount'],
             'redirect_url' => null,
             'is_live_api' => false,
             'merchant_id' => PHONEPE_CLIENT_ID,
@@ -170,6 +192,8 @@ try {
         'order_number' => $orderNumber,
         'merchant_transaction_id' => $merchantTransactionId,
         'amount' => $grandTotal,
+        'points_redeemed' => $redemption['points'],
+        'points_discount' => $redemption['discount'],
         'redirect_url' => $officialRedirectUrl,
         'is_live_api' => !empty($officialRedirectUrl),
         'phonepe_api_response' => $phonepeData,

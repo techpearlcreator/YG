@@ -30,17 +30,32 @@ if (!password_verify($password, $admin['password_hash'])) {
     sendJsonResponse(false, 'Invalid admin password', null, 401);
 }
 
+if (isset($admin['is_active']) && !intval($admin['is_active'])) {
+    sendJsonResponse(false, 'This admin account has been deactivated.', null, 403);
+}
+
 // Update last login timestamp
 $updateStmt = $pdo->prepare("UPDATE admin_users SET last_login = CURRENT_TIMESTAMP WHERE id = ?");
 $updateStmt->execute([$admin['id']]);
 
 $token = bin2hex(random_bytes(32));
+
+// Officers get their permission grants bundled into the login response so
+// the dashboard can hide inaccessible tabs immediately, no extra round trip.
+$permissions = [];
+if ($admin['role'] === 'officer') {
+    $permStmt = $pdo->prepare("SELECT section, can_access, own_only FROM admin_permissions WHERE admin_id = ?");
+    $permStmt->execute([$admin['id']]);
+    $permissions = $permStmt->fetchAll();
+}
+
 $adminSession = [
     'id' => $admin['id'],
     'username' => $admin['username'],
     'name' => $admin['name'],
     'email' => $admin['email'],
     'role' => $admin['role'],
+    'permissions' => $permissions,
     'token' => $token
 ];
 

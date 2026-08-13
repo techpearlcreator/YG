@@ -111,15 +111,15 @@ export default function PoliciesPage({ activePolicyKey = 'terms', onClose, isMod
       </div>
 
       {/* Main Policy Header */}
-      <div className="bg-gradient-to-br from-amber-900 to-yellow-950 text-amber-50 p-6 sm:p-8 rounded-3xl mb-8 shadow-xl border border-amber-700/50">
-        <span className="text-amber-400 text-xs font-bold uppercase tracking-widest block mb-2">
+      <div className="bg-gradient-to-br from-amber-50 to-yellow-50 text-slate-900 p-6 sm:p-8 rounded-3xl mb-8 shadow-xl border border-amber-200">
+        <span className="text-amber-700 text-xs font-bold uppercase tracking-widest block mb-2">
           MAYIL AGRO FOODS (ESTD 1932)
         </span>
         <h1 className="text-2xl sm:text-4xl font-extrabold font-serif mb-2">
           {activePolicy.title}
         </h1>
-        <p className="text-amber-200 text-sm">{activePolicy.subtitle}</p>
-        <div className="mt-4 inline-flex items-center gap-2 bg-amber-800/60 px-3 py-1 rounded-full text-xs text-amber-300">
+        <p className="text-amber-800 text-sm">{activePolicy.subtitle}</p>
+        <div className="mt-4 inline-flex items-center gap-2 bg-amber-900/90 px-3 py-1 rounded-full text-xs text-amber-100">
           <span>Official Live Documentation • Updated {activePolicy.lastUpdated}</span>
         </div>
       </div>

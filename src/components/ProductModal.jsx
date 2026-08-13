@@ -1,57 +1,98 @@
-import React, { useState } from 'react';
-import { X, Star, ShoppingBag, Truck, ShieldCheck, Heart, Share2, Check, MapPin, Zap, ArrowLeft, ThumbsUp, Camera, MessageSquare, Plus, Sparkles, Flame, RefreshCw } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Star, ShoppingBag, Truck, ShieldCheck, Heart, Share2, Check, MapPin, Zap, ArrowLeft, ThumbsUp, Camera, MessageSquare, Plus, Sparkles, Flame, RefreshCw, Coins } from 'lucide-react';
 import { PRODUCTS_DATA } from '../data/productsData';
 import { optimizeImageFile } from '../utils/imageOptimizer';
 import { apiService } from '../services/api';
 
+// Converts a YouTube/Vimeo watch link into its embeddable form; returns
+// null for direct video file URLs (.mp4 etc.), which render via <video>.
+function getVideoEmbedUrl(url) {
+  if (!url) return null;
+  const ytMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]+)/);
+  if (ytMatch) return `https://www.youtube.com/embed/${ytMatch[1]}`;
+  const vimeoMatch = url.match(/vimeo\.com\/(\d+)/);
+  if (vimeoMatch) return `https://player.vimeo.com/video/${vimeoMatch[1]}`;
+  return null;
+}
+
 // 100% Automated Algorithmic Product Recommendation Engine (Zero Admin Effort)
+//
+// Same category as the product being viewed comes first, always — a
+// customer looking at an Asafoetida item should see other Asafoetida
+// items, not a Health Mix product that merely happens to be similarly
+// priced. Cross-category items only fill in the remaining slots when the
+// current category doesn't have enough other products to show on its own.
+function scoreCandidate(currentProduct, p) {
+  let score = 0;
+
+  // Value Combo Complementarity
+  let recReason = p.category === currentProduct.category ? '🥣 Same Category Pick' : '🌟 You Might Also Like';
+  if (!currentProduct.isCombo && p.isCombo) {
+    score += 30;
+    recReason = '🎁 Value Combo Offer';
+  } else if (currentProduct.isCombo && !p.isCombo) {
+    score += 25;
+    recReason = '🟫 Pure Single Pack';
+  }
+
+  // Price Proximity Ratio Score (Boost items close in price)
+  const priceRatio = Math.min(p.price || p.sale_price || 0, currentProduct.price || currentProduct.sale_price || 1) / Math.max(p.price || p.sale_price || 1, currentProduct.price || currentProduct.sale_price || 1);
+  score += priceRatio * 20;
+
+  // Rating & Review Count Weighting
+  score += (p.rating || 5) * 4;
+
+  return { ...p, score, recReason };
+}
+
 function getRecommendedProducts(currentProduct, allProductsList = []) {
   if (!currentProduct) return [];
 
   const catalog = (allProductsList && allProductsList.length > 0) ? allProductsList : PRODUCTS_DATA;
-
   const candidates = catalog.filter(p => p.id !== currentProduct.id);
-  const scoredCandidates = candidates.map(p => {
-    let score = 0;
-    let recReason = '🌟 Recommended Item';
 
-    // 1. Category Affinity & Cross-Sell Matrix
-    if (
-      (currentProduct.category === 'Health Mix' && (p.category === 'Asafoetida Cake' || p.category === 'Asafoetida Powder')) ||
-      (currentProduct.category === 'Asafoetida Cake' && (p.category === 'Health Mix' || p.category === 'Asafoetida Powder')) ||
-      (currentProduct.category === 'Asafoetida Powder' && (p.category === 'Health Mix' || p.category === 'Asafoetida Cake'))
-    ) {
-      score += 55;
-      recReason = '🌿 Perfect Culinary Pair';
-    } else if (p.category === currentProduct.category) {
-      score += 40;
-      recReason = '🥣 Same Category Bestseller';
-    }
+  const sameCategory = candidates
+    .filter(p => p.category === currentProduct.category)
+    .map(p => scoreCandidate(currentProduct, p))
+    .sort((a, b) => b.score - a.score);
 
-    // 2. Value Combo Complementarity
-    if (!currentProduct.isCombo && p.isCombo) {
-      score += 30;
-      recReason = '🎁 Value Combo Offer';
-    } else if (currentProduct.isCombo && !p.isCombo) {
-      score += 25;
-      recReason = '🟫 Pure Single Pack';
-    }
+  if (sameCategory.length >= 4) return sameCategory.slice(0, 4);
 
-    // 3. Price Proximity Ratio Score (Boost items close in price)
-    const priceRatio = Math.min(p.price || p.sale_price || 0, currentProduct.price || currentProduct.sale_price || 1) / Math.max(p.price || p.sale_price || 1, currentProduct.price || currentProduct.sale_price || 1);
-    score += priceRatio * 20;
+  const otherCategory = candidates
+    .filter(p => p.category !== currentProduct.category)
+    .map(p => scoreCandidate(currentProduct, p))
+    .sort((a, b) => b.score - a.score);
 
-    // 4. Rating & Review Count Weighting
-    score += (p.rating || 5) * 4;
-
-    return { ...p, score, recReason };
-  });
-
-  scoredCandidates.sort((a, b) => b.score - a.score);
-  return scoredCandidates.slice(0, 4);
+  return [...sameCategory, ...otherCategory].slice(0, 4);
 }
 
 export default function ProductModal({ product, onClose, onAddToCart, onBuyNow, toggleWishlist, wishlist = [], onSelectProduct, currentUser, onOpenAuth, onAddReview, globalReviews, allReviews, allProductsList = [] }) {
+  // The catalog list endpoint (which populates `product` here) never
+  // returns specifications — only the single-product detail endpoint does.
+  // Without this, the spec table always fell back to hardcoded placeholder
+  // text ("100% Pure Hing & Spices", etc.) no matter what an admin actually
+  // saved, since it never had the real data to show in the first place.
+  const [liveSpecs, setLiveSpecs] = useState(null);
+  // Product video can be large (a base64-encoded upload, not a lightweight
+  // URL), so — like specifications — it's deliberately left out of the
+  // catalog list endpoint to keep every product-grid page load small, and
+  // only fetched here on demand once a shopper actually opens this product.
+  const [liveVideoUrl, setLiveVideoUrl] = useState(null);
+  useEffect(() => {
+    setLiveSpecs(null);
+    setLiveVideoUrl(null);
+    if (!product?.id) return;
+    let cancelled = false;
+    apiService.fetchProductDetail(product.id).then(detail => {
+      if (cancelled) return;
+      if (detail?.specifications) setLiveSpecs(detail.specifications);
+      if (detail?.video_url) setLiveVideoUrl(detail.video_url);
+    });
+    return () => { cancelled = true; };
+  }, [product?.id]);
+  const specs = liveSpecs || product.specifications;
+  const videoUrl = liveVideoUrl || product.video_url;
+
   const [quantity, setQuantity] = useState(1);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'reviews' | 'specs'
@@ -91,10 +132,6 @@ export default function ProductModal({ product, onClose, onAddToCart, onBuyNow, 
   const [reviewImages, setReviewImages] = useState([]);
   const [isDragOverReview, setIsDragOverReview] = useState(false);
 
-  // Sensitive Word Warning Confirmation Modal State
-  const [showSensitiveWarning, setShowSensitiveWarning] = useState(false);
-  const [pendingReviewObj, setPendingReviewObj] = useState(null);
-
   // Zoomed Image Lightbox Preview Modal State
   const [zoomedImage, setZoomedImage] = useState(null);
   const [selectedVariantIndex, setSelectedVariantIndex] = useState(0);
@@ -119,8 +156,12 @@ export default function ProductModal({ product, onClose, onAddToCart, onBuyNow, 
     ? Math.round(((displayMrp - displayPrice) / displayMrp) * 100)
     : (product.discount || 0);
 
+  const displayPoints = activeVariant
+    ? (activeVariant.points || 0)
+    : (product.points_value || 0);
+
   const getProductWithVariant = () => {
-    if (!activeVariant) return product;
+    if (!activeVariant) return { ...product, specifications: specs };
     return {
       ...product,
       name: product.name.includes(activeVariant.name) ? product.name : `${product.name} (${activeVariant.name})`,
@@ -128,11 +169,12 @@ export default function ProductModal({ product, onClose, onAddToCart, onBuyNow, 
       sale_price: displayPrice,
       mrp: displayMrp,
       discount: displayDiscount,
+      points_value: displayPoints,
       selectedVariant: { id: activeVariant.id, name: activeVariant.name },
       sku: activeVariant.sku || product.id,
       available: activeVariant.stock ?? product.available,
       specifications: {
-        ...product.specifications,
+        ...specs,
         weight: activeVariant.name
       }
     };
@@ -236,18 +278,9 @@ export default function ProductModal({ product, onClose, onAddToCart, onBuyNow, 
     });
   };
 
-  const SENSITIVE_WORDS = [
-    'bad', 'fake', 'scam', 'worst', 'fraud', 'terrible', 'junk', 'cheap', 
-    'hate', 'garbage', 'rubbish', 'cheat', 'horrible', 'useless', 'poison', 
-    'waste', 'poor', 'adulterated', 'duplicate'
-  ];
-
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
     if (!newName.trim() || !newComment.trim()) return;
-
-    const lowerText = (newTitle + ' ' + newComment).toLowerCase();
-    const hasSensitiveWords = SENSITIVE_WORDS.some(w => lowerText.includes(w));
 
     const newRev = {
       id: `custom-rev-${Date.now()}`,
@@ -264,66 +297,25 @@ export default function ProductModal({ product, onClose, onAddToCart, onBuyNow, 
       comment: newComment.trim(),
       helpfulCount: 1,
       userPhotos: reviewImages,
-      is_approved: hasSensitiveWords ? 0 : 1 // 1 = Auto Approved & Live, 0 = Pending Admin Approval, -1 = Cancelled
+      is_approved: 0 // Every review is queued for Admin Approval before going live
     };
-
-    if (hasSensitiveWords) {
-      setPendingReviewObj(newRev);
-      setShowSensitiveWarning(true);
-      return;
-    }
 
     const res = await apiService.submitReview({
       product_id: product.id,
       customer_name: newRev.customer_name,
       rating: newRev.rating,
-      comment: newRev.comment
+      comment: newRev.comment,
+      is_approved: 0
     });
     if (!res.success) {
       alert(`⚠️ ${res.message || 'Could not save your review to the server — it will only be visible on this device.'}`);
     }
 
-    setCustomReviews(prev => [newRev, ...prev]);
     if (onAddReview) onAddReview(newRev);
 
     resetReviewFormState();
     setReviewSuccess(true);
     setTimeout(() => setReviewSuccess(false), 3000);
-  };
-
-  const handleProceedSensitiveAdminReview = async () => {
-    if (!pendingReviewObj) return;
-    const finalRev = { ...pendingReviewObj, is_approved: 0, status: 'pending' };
-
-    const res = await apiService.submitReview({
-      product_id: pendingReviewObj.product_id,
-      customer_name: pendingReviewObj.customer_name,
-      rating: pendingReviewObj.rating,
-      comment: pendingReviewObj.comment,
-      is_approved: 0
-    });
-
-    if (onAddReview) onAddReview(finalRev);
-
-    setShowSensitiveWarning(false);
-    setPendingReviewObj(null);
-    resetReviewFormState();
-    if (res.success) {
-      alert('⚠️ Notice: Your review contains sensitive words. It has been submitted to Admin for approval before appearing publicly.');
-    } else {
-      alert(`⚠️ ${res.message || 'Could not send your review for admin approval — it will only be visible on this device.'}`);
-    }
-  };
-
-  const handleCancelSensitiveReview = () => {
-    if (!pendingReviewObj) return;
-    const cancelledRev = { ...pendingReviewObj, is_approved: -1, status: 'cancelled' };
-    if (onAddReview) onAddReview(cancelledRev);
-
-    setShowSensitiveWarning(false);
-    setPendingReviewObj(null);
-    resetReviewFormState();
-    alert('❌ Review submission cancelled.');
   };
 
   const resetReviewFormState = () => {
@@ -485,7 +477,7 @@ export default function ProductModal({ product, onClose, onAddToCart, onBuyNow, 
                     <span className="font-extrabold text-amber-950 flex items-center gap-1.5">
                       Select Packaging / Pack Variant:
                     </span>
-                    <span className="text-amber-800 font-extrabold text-[11px] bg-amber-200/70 px-2 py-0.5 rounded-md">
+                    <span className="text-amber-50 font-extrabold text-[11px] bg-amber-800 px-2 py-0.5 rounded-md">
                       Selected: {activeVariant ? activeVariant.name : ''}
                     </span>
                   </div>
@@ -530,16 +522,67 @@ export default function ProductModal({ product, onClose, onAddToCart, onBuyNow, 
                   )}
                 </div>
 
-                <div className="text-[11px] font-bold text-amber-900 bg-amber-100/80 px-3 py-1.5 rounded-xl border border-amber-300/70 flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5 text-amber-700 fill-amber-700" />
+                <div className="text-[11px] font-bold text-amber-50 bg-amber-800 px-3 py-1.5 rounded-xl border border-amber-700 flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
                   <span>Special Offer: Buy 2 or more & get extra savings at checkout!</span>
                 </div>
+
+                {displayPoints > 0 && (
+                  <div className="text-[11px] font-bold text-emerald-800 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 flex items-center gap-1.5">
+                    <Coins className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Earn {displayPoints} Y.G® Rewards points on this purchase!</span>
+                  </div>
+                )}
               </div>
 
               {/* Description */}
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                 {product.description}
               </p>
+
+              {/* Combo Contents — resolved against the live catalog so names/
+                  images always reflect the current product data, not a stale
+                  snapshot from whenever the combo was created. */}
+              {product.isCombo && Array.isArray(product.comboItems) && product.comboItems.length > 0 && (
+                <div className="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200/80 space-y-2.5">
+                  <h4 className="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
+                    🎁 This Combo Includes
+                  </h4>
+                  <div className="space-y-1.5">
+                    {product.comboItems.map((ci, i) => {
+                      const catalog = (allProductsList && allProductsList.length > 0) ? allProductsList : PRODUCTS_DATA;
+                      const refProduct = catalog.find(p => String(p.id) === String(ci.product_id));
+                      if (!refProduct) return null;
+                      return (
+                        <div key={i} className="flex items-center gap-2.5 bg-white rounded-xl p-2 border border-emerald-100">
+                          <img loading="lazy" decoding="async" src={refProduct.image} alt={refProduct.name} className="w-10 h-10 object-contain rounded-lg bg-emerald-50/50 shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[11px] font-bold text-slate-800 truncate">{refProduct.name}{ci.variant_name ? ` (${ci.variant_name})` : ''}</p>
+                          </div>
+                          <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full shrink-0">×{ci.quantity}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Product Video */}
+              {videoUrl && (
+                <div className="rounded-2xl overflow-hidden border border-amber-200/80 bg-black aspect-video">
+                  {getVideoEmbedUrl(videoUrl) ? (
+                    <iframe
+                      src={getVideoEmbedUrl(videoUrl)}
+                      title={`${product.name} — Product Video`}
+                      className="w-full h-full"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  ) : (
+                    <video src={videoUrl} controls className="w-full h-full" />
+                  )}
+                </div>
+              )}
 
               {/* Pincode Delivery Checker */}
               <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
@@ -654,23 +697,23 @@ export default function ProductModal({ product, onClose, onAddToCart, onBuyNow, 
                   <tbody className="divide-y divide-slate-200/70">
                     <tr>
                       <td className="py-2.5 font-semibold text-slate-500 w-1/3">Brand</td>
-                      <td className="py-2.5 font-bold text-slate-900">{product.specifications?.brand || 'Y.G® Authentic'}</td>
+                      <td className="py-2.5 font-bold text-slate-900">{specs?.brand || 'Y.G® Authentic'}</td>
                     </tr>
                     <tr>
                       <td className="py-2.5 font-semibold text-slate-500">Speciality</td>
-                      <td className="py-2.5 text-slate-800">{product.specifications?.speciality || '100% Pure Hing & Spices'}</td>
+                      <td className="py-2.5 text-slate-800">{specs?.speciality || '100% Pure Hing & Spices'}</td>
                     </tr>
                     <tr>
                       <td className="py-2.5 font-semibold text-slate-500">Form</td>
-                      <td className="py-2.5 text-slate-800">{product.specifications?.form || 'Traditional Powder / Cake'}</td>
+                      <td className="py-2.5 text-slate-800">{specs?.form || 'Traditional Powder / Cake'}</td>
                     </tr>
                     <tr>
                       <td className="py-2.5 font-semibold text-slate-500">Net Weight</td>
-                      <td className="py-2.5 text-slate-800">{product.specifications?.weight || 'Standard Pack'}</td>
+                      <td className="py-2.5 text-slate-800">{specs?.weight || 'Standard Pack'}</td>
                     </tr>
                     <tr>
                       <td className="py-2.5 font-semibold text-slate-500">Country of Origin</td>
-                      <td className="py-2.5 text-slate-800">{product.specifications?.countryOfOrigin || 'India'}</td>
+                      <td className="py-2.5 text-slate-800">{specs?.countryOfOrigin || 'India'}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -743,41 +786,10 @@ export default function ProductModal({ product, onClose, onAddToCart, onBuyNow, 
                       </button>
                     </div>
 
-                    {showSensitiveWarning ? (
-                      <div className="bg-amber-50 border border-amber-300 rounded-2xl p-5 space-y-4 animate-fade-in">
-                        <div className="flex items-start gap-3 text-amber-900">
-                          <div className="p-2 bg-amber-200 rounded-xl text-amber-800 shrink-0">
-                            <Zap className="w-5 h-5 fill-amber-600" />
-                          </div>
-                          <div>
-                            <h5 className="font-extrabold text-sm text-amber-950">⚠️ Sensitive Words Detected in Review</h5>
-                            <p className="text-xs text-amber-900 mt-1 leading-relaxed">
-                              Your review contains sensitive words. It requires <strong>Admin Approval</strong> before it can be displayed publicly on the website.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-end gap-3 pt-2 border-t border-amber-200">
-                          <button
-                            type="button"
-                            onClick={handleCancelSensitiveReview}
-                            className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold rounded-xl transition"
-                          >
-                            Cancel Review
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleProceedSensitiveAdminReview}
-                            className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl shadow-md transition"
-                          >
-                            Proceed for Admin Review
-                          </button>
-                        </div>
-                      </div>
-                    ) : reviewSuccess ? (
+                    {reviewSuccess ? (
                       <div className="bg-emerald-50 text-emerald-800 p-4 rounded-xl text-xs font-bold flex items-center gap-2">
                         <Check className="w-4 h-4 text-emerald-600" />
-                        <span>Thank you! Your product review has been verified and published.</span>
+                        <span>Thank you! Your review has been submitted and will appear after admin approval.</span>
                       </div>
                     ) : (
                       <>
@@ -1041,7 +1053,7 @@ export default function ProductModal({ product, onClose, onAddToCart, onBuyNow, 
                 >
                   <div className="space-y-2">
                     {/* Recommendation Reason Badge */}
-                    <div className="bg-amber-100/90 text-amber-900 text-[9px] font-extrabold px-2 py-0.5 rounded-full inline-block truncate max-w-full">
+                    <div className="bg-amber-800 text-amber-50 text-[9px] font-extrabold px-2 py-0.5 rounded-full inline-block truncate max-w-full">
                       {rec.recReason || rec.badge || 'Recommended'}
                     </div>
 
@@ -1098,9 +1110,9 @@ export default function ProductModal({ product, onClose, onAddToCart, onBuyNow, 
               if (onAddToCart) onAddToCart(getProductWithVariant(), quantity);
               onClose();
             }}
-            className="w-full bg-amber-100 hover:bg-amber-200 text-amber-950 font-extrabold text-xs sm:text-sm py-3.5 rounded-xl sm:rounded-2xl transition flex items-center justify-center gap-2 border border-amber-300/80 cursor-pointer"
+            className="w-full bg-amber-800 hover:bg-amber-900 text-amber-50 font-extrabold text-xs sm:text-sm py-3.5 rounded-xl sm:rounded-2xl transition flex items-center justify-center gap-2 border border-amber-700 cursor-pointer"
           >
-            <ShoppingBag className="w-4 h-4 text-amber-900" />
+            <ShoppingBag className="w-4 h-4 text-amber-100" />
             <span>ADD TO CART</span>
           </button>
           

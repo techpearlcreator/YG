@@ -1,6 +1,6 @@
 import React from 'react';
 import { Award, ShieldCheck, CheckCircle2, Leaf, Heart, MapPin, Users, History, Check, ArrowRight, ArrowDown } from 'lucide-react';
-import CertificationsAndMarkets from './CertificationsAndMarkets';
+import Timeline from './Timeline';
 
 export default function AboutPage() {
   return (
@@ -8,42 +8,42 @@ export default function AboutPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
         
         {/* Page Hero Header */}
-        <div className="bg-gradient-to-r from-amber-950 via-amber-900 to-amber-950 rounded-3xl p-8 lg:p-14 text-white shadow-2xl relative overflow-hidden border border-amber-800">
+        <div className="bg-gradient-to-r from-amber-50 via-amber-100 to-amber-50 rounded-3xl p-8 lg:p-14 text-slate-900 shadow-2xl relative overflow-hidden border border-amber-200">
           <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-          
+
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-8 space-y-4">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 uppercase tracking-widest bg-amber-900/80 px-3 py-1 rounded-full border border-amber-700">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-100 uppercase tracking-widest bg-amber-900/90 px-3 py-1 rounded-full border border-amber-700">
                 <History className="w-3.5 h-3.5" /> Trusted Since 1932
               </span>
-              <h1 className="text-3xl sm:text-5xl font-extrabold font-serif-heading text-white leading-tight">
+              <h1 className="text-3xl sm:text-5xl font-extrabold font-serif-heading text-slate-900 leading-tight">
                 90+ Years of Traditional Culinary Purity
               </h1>
-              <p className="text-sm sm:text-base text-amber-200/90 leading-relaxed">
+              <p className="text-sm sm:text-base text-amber-800/90 leading-relaxed">
                 Operating under Mayil Agro Foods in Tirunelveli, Tamil Nadu, THE BRAND Y.G® is a pioneer manufacturer of 100% natural Asafoetida (Hing), multigrain Health Mix, and aromatic Benzoin Sambrani.
               </p>
-              <div className="pt-2 flex flex-wrap gap-4 text-xs font-bold text-amber-300">
-                <span className="flex items-center gap-1 bg-amber-900/60 px-3 py-1.5 rounded-lg border border-amber-700">
+              <div className="pt-2 flex flex-wrap gap-4 text-xs font-bold text-amber-100">
+                <span className="flex items-center gap-1 bg-amber-900/90 px-3 py-1.5 rounded-lg border border-amber-700">
                   📍 Abishekapatti, Tirunelveli
                 </span>
-                <span className="flex items-center gap-1 bg-amber-900/60 px-3 py-1.5 rounded-lg border border-amber-700">
+                <span className="flex items-center gap-1 bg-amber-900/90 px-3 py-1.5 rounded-lg border border-amber-700">
                   🌿 100% Pure Vegetarian
                 </span>
-                <span className="flex items-center gap-1 bg-amber-900/60 px-3 py-1.5 rounded-lg border border-amber-700">
+                <span className="flex items-center gap-1 bg-amber-900/90 px-3 py-1.5 rounded-lg border border-amber-700">
                   🏆 FSSAI & Government Certified
                 </span>
               </div>
             </div>
 
-            {/* Founder / Brand Emblem Badge */}
+            {/* Founder Badge */}
             <div className="lg:col-span-4 flex justify-center">
-              <div className="bg-amber-900/40 backdrop-blur-md p-6 rounded-3xl border border-amber-700/80 text-center space-y-3 max-w-xs shadow-xl">
-                <div className="w-20 h-20 mx-auto rounded-2xl bg-gradient-to-tr from-amber-500 to-yellow-600 p-1 shadow-lg">
-                  <img loading="lazy" decoding="async" src="/images/yg_logo.png" alt="Y.G Logo" className="w-full h-full object-contain bg-white rounded-xl p-1" />
+              <div className="bg-amber-900/90 backdrop-blur-md p-6 rounded-3xl border border-amber-700/80 text-center space-y-4 max-w-sm shadow-xl">
+                <div className="w-44 h-44 sm:w-48 sm:h-48 mx-auto rounded-3xl bg-gradient-to-tr from-amber-500 to-yellow-600 p-1.5 shadow-2xl">
+                  <img loading="lazy" decoding="async" src="/images/founder.jpg" alt="P. Subramanian — Founder, Y.G®" className="w-full h-full object-cover rounded-2xl" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-white text-base">THE BRAND Y.G®</h3>
-                  <p className="text-xs text-amber-300 font-medium">Mayil Agro Foods</p>
+                  <h3 className="font-extrabold text-white text-xl">P. Subramanian</h3>
+                  <p className="text-sm text-amber-300 font-medium">Founder, THE BRAND Y.G®</p>
                 </div>
                 <p className="text-xs text-amber-200/80 font-serif italic">
                   "Wholesome Goodness, Always...!"
@@ -59,7 +59,7 @@ export default function AboutPage() {
           
           <div className="lg:col-span-6 space-y-6">
             <div className="space-y-2">
-              <span className="text-xs font-bold text-amber-700 uppercase tracking-widest bg-amber-100 px-3 py-1 rounded-full">
+              <span className="text-xs font-bold text-amber-100 uppercase tracking-widest bg-amber-800 px-3 py-1 rounded-full">
                 Our Legacy & Leadership
               </span>
               <h2 className="text-3xl font-extrabold text-slate-900 font-serif-heading">
@@ -130,15 +130,15 @@ export default function AboutPage() {
 
         </div>
 
-        {/* MERGED: Quality Certifications & Marketplace Links */}
+        {/* Timeline: Our Legacy */}
         <div className="pt-6">
-          <CertificationsAndMarkets />
+          <Timeline />
         </div>
 
         {/* Factory Infrastructure & Value Propositions */}
         <div className="bg-white rounded-3xl p-8 lg:p-12 border border-amber-200 shadow-lg space-y-8">
           <div className="text-center max-w-2xl mx-auto space-y-2">
-            <span className="text-xs font-bold text-amber-700 uppercase tracking-widest bg-amber-100 px-3 py-1 rounded-full">
+            <span className="text-xs font-bold text-amber-100 uppercase tracking-widest bg-amber-800 px-3 py-1 rounded-full">
               State-of-the-Art Infrastructure
             </span>
             <h2 className="text-3xl font-extrabold text-slate-900 font-serif-heading">
@@ -150,32 +150,32 @@ export default function AboutPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="p-6 rounded-2xl bg-amber-50/60 border border-amber-200/80 space-y-2">
-              <div className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center font-bold">
+            <div className="p-6 rounded-2xl bg-amber-800/95 border border-amber-600/50 space-y-2">
+              <div className="w-10 h-10 rounded-xl bg-amber-500 text-amber-950 flex items-center justify-center font-bold">
                 01
               </div>
-              <h4 className="font-extrabold text-slate-900 text-base">Ethical Raw Sourcing</h4>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <h4 className="font-extrabold text-white text-base">Ethical Raw Sourcing</h4>
+              <p className="text-xs text-amber-100/90 leading-relaxed">
                 Handpicked raw Asafoetida resins (Loban/Hing) imported directly from authentic international gum resin origins.
               </p>
             </div>
 
-            <div className="p-6 rounded-2xl bg-amber-50/60 border border-amber-200/80 space-y-2">
-              <div className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center font-bold">
+            <div className="p-6 rounded-2xl bg-amber-800/95 border border-amber-600/50 space-y-2">
+              <div className="w-10 h-10 rounded-xl bg-amber-500 text-amber-950 flex items-center justify-center font-bold">
                 02
               </div>
-              <h4 className="font-extrabold text-slate-900 text-base">Hygienic Milling & Blending</h4>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <h4 className="font-extrabold text-white text-base">Hygienic Milling & Blending</h4>
+              <p className="text-xs text-amber-100/90 leading-relaxed">
                 Processed under strict temperature controls using food-grade machinery to lock in natural essential volatile oils and aroma.
               </p>
             </div>
 
-            <div className="p-6 rounded-2xl bg-amber-50/60 border border-amber-200/80 space-y-2">
-              <div className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center font-bold">
+            <div className="p-6 rounded-2xl bg-amber-800/95 border border-amber-600/50 space-y-2">
+              <div className="w-10 h-10 rounded-xl bg-amber-500 text-amber-950 flex items-center justify-center font-bold">
                 03
               </div>
-              <h4 className="font-extrabold text-slate-900 text-base">Aroma Seal Packaging</h4>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <h4 className="font-extrabold text-white text-base">Aroma Seal Packaging</h4>
+              <p className="text-xs text-amber-100/90 leading-relaxed">
                 Sealed in tamper-proof food grade tins, HDPE bottles, and zip-lock pouches for long-lasting freshness and aroma retention.
               </p>
             </div>

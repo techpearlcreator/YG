@@ -94,6 +94,11 @@ $formattedProducts = array_map(function($item) {
         $decodedGallery = json_decode($item['gallery_json'], true);
         if (is_array($decodedGallery)) $galleryImages = $decodedGallery;
     }
+    $comboItems = null;
+    if (!empty($item['combo_items_json'])) {
+        $decodedCombo = json_decode($item['combo_items_json'], true);
+        if (is_array($decodedCombo)) $comboItems = $decodedCombo;
+    }
 
     return [
         'id' => $item['id'],
@@ -107,6 +112,7 @@ $formattedProducts = array_map(function($item) {
         'mrp' => floatval($item['mrp']),
         'sale_price' => floatval($item['sale_price']),
         'price' => floatval($item['sale_price']), // fallback alias for frontend compatibility
+        'points_value' => intval($item['points_value'] ?? 0),
         'discount_percent' => intval($item['discount_percent']),
         'stock_quantity' => intval($item['stock_quantity']),
         'sold_quantity' => intval($item['sold_quantity']),
@@ -115,7 +121,12 @@ $formattedProducts = array_map(function($item) {
         'badge' => $item['badge'],
         'image' => $item['image'],
         'galleryImages' => $galleryImages,
+        // Deliberately omitted here: video can be a large uploaded file
+        // (base64), not a lightweight URL, so it's only sent by detail.php
+        // once a shopper actually opens a specific product — including it on
+        // every catalog page load would bloat every single grid fetch.
         'variants' => $variants,
+        'comboItems' => $comboItems,
         'is_hot_selling' => (bool)$item['is_hot_selling'],
         'isCombo' => (bool)($item['is_combo'] ?? false)
     ];

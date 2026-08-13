@@ -8,6 +8,7 @@ $admin = verifyAdminSession();
 if (!$admin) {
     sendJsonResponse(false, 'Unauthorized admin access', null, 401);
 }
+requireSectionAccess($admin, 'tickets');
 
 $pdo = getDBConnection();
 $method = $_SERVER['REQUEST_METHOD'];

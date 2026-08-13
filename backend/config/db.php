@@ -22,10 +22,16 @@ function getDBConnection() {
             ];
             $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
         } catch (PDOException $e) {
+            // The raw exception message can include the DB host/name/user in
+            // some drivers — logging it server-side (visible to us in the
+            // hosting control panel's error log) instead of echoing it to
+            // the client avoids handing that detail to whoever hit this
+            // endpoint, while still leaving it discoverable when debugging.
+            error_log('[db.php] Database connection failed: ' . $e->getMessage());
             http_response_code(500);
             echo json_encode([
                 'success' => false,
-                'message' => 'Database connection error: ' . $e->getMessage(),
+                'message' => 'Database connection error. Please try again shortly.',
                 'data' => null
             ]);
             exit();

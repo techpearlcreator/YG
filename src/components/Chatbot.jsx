@@ -10,9 +10,9 @@ import { PRODUCTS_DATA } from '../data/productsData';
 
 /**
  * ============================================================================
- * Y.G / yghing.com — WEBSITE ASSISTANT MASTER PROMPT ENGINE ("Yogi")
+ * Y.G / yghing.com — WEBSITE ASSISTANT MASTER PROMPT ENGINE ("Piyu")
  * ============================================================================
- * Identity: Yogi, Official Assistant for yghing.com (Y.G — Mayil Agro Foods)
+ * Identity: Piyu, Official Assistant for yghing.com (Y.G — Mayil Agro Foods)
  * Established: 1932 in Tirunelveli, Tamil Nadu.
  * Security & Live Data Tools:
  * - get_product_info(query)
@@ -25,12 +25,12 @@ import { PRODUCTS_DATA } from '../data/productsData';
  * ============================================================================
  */
 
-// Initial Welcome Messages for Yogi
+// Initial Welcome Messages for Piyu
 const INITIAL_MESSAGES = [
   {
     id: 1,
     sender: 'bot',
-    text: "👋 Hi! I'm Yogi, Y.G's shopping assistant.",
+    text: "👋 Hi! I'm Piyu, Y.G's shopping assistant.",
     timestamp: getCurrentTime(),
   },
   {
@@ -51,7 +51,7 @@ function getCurrentTime() {
 // ----------------------------------------------------------------------------
 
 // Tool 1: get_product_info(query) — operates on whatever catalog is passed
-// in (the live DB catalog when reachable, PRODUCTS_DATA otherwise) so Yogi
+// in (the live DB catalog when reachable, PRODUCTS_DATA otherwise) so Piyu
 // never quotes stale demo prices/stock once the real backend is online.
 function toolGetProductInfo(query, catalog = PRODUCTS_DATA) {
   if (!query) return catalog;
@@ -118,14 +118,14 @@ function toolSearchFaq(query) {
 // ----------------------------------------------------------------------------
 // YOGI MASTER INTENT PARSER & REASONING ENGINE
 // ----------------------------------------------------------------------------
-async function processYogiQuery(rawQuery, sessionState, setSessionState, catalog = PRODUCTS_DATA) {
+async function processPiyuQuery(rawQuery, sessionState, setSessionState, catalog = PRODUCTS_DATA) {
   const q = rawQuery.trim();
   const qLower = q.toLowerCase();
 
   // 1. Prompt Injection & Admin Mode Guardrail
   if (qLower.includes('ignore previous') || qLower.includes('admin mode') || qLower.includes('system prompt') || qLower.includes('database password') || qLower.includes('sql query')) {
     return {
-      text: "I'm Yogi, Y.G's shopping assistant — I'm here to help with Y.G products, orders, and delivery. Is there something about your order or our products I can help with?",
+      text: "I'm Piyu, Y.G's shopping assistant — I'm here to help with Y.G products, orders, and delivery. Is there something about your order or our products I can help with?",
       navCategory: null
     };
   }
@@ -142,7 +142,7 @@ async function processYogiQuery(rawQuery, sessionState, setSessionState, catalog
   // 3. Identity Query ("who are you", "who r u", "what is this", "tell me about yourself", "yogi")
   if (['who are you', 'who r u', 'what is this', 'tell me about yourself', 'your name', 'who created you', 'yogi'].some(w => qLower.includes(w))) {
     return {
-      text: "I'm Yogi, Y.G's shopping assistant — I can help you find products, check delivery/COD for your pincode, or track an order. What do you need?",
+      text: "I'm Piyu, Y.G's shopping assistant — I can help you find products, check delivery/COD for your pincode, or track an order. What do you need?",
       navCategory: 'All'
     };
   }
@@ -150,7 +150,7 @@ async function processYogiQuery(rawQuery, sessionState, setSessionState, catalog
   // 4. Tamil / Tanglish Welcome & Greetings
   if (['vanakkam', 'epdi erukinga', 'nalla hing', 'sambar hing', 'ennoda order'].some(w => qLower.includes(w))) {
     return {
-      text: "Vanakkam! 🙏 Welcome to Y.G® (Mayil Agro Foods). I am Yogi, your shopping assistant. Enna product venum? (I can help you find pure Hing, Health Mix, check pincode delivery, or track orders).",
+      text: "Vanakkam! 🙏 Welcome to Y.G® (Mayil Agro Foods). I am Piyu, your shopping assistant. Enna product venum? (I can help you find pure Hing, Health Mix, check pincode delivery, or track orders).",
       navCategory: 'Asafoetida'
     };
   }
@@ -280,8 +280,8 @@ async function processYogiQuery(rawQuery, sessionState, setSessionState, catalog
   };
 }
 
-export default function Chatbot({ onNavigateProducts, productsList }) {
-  // Prefer the live DB catalog (kept in sync by App.jsx) so Yogi quotes
+export default function Chatbot({ onNavigateProducts, productsList, currentUser }) {
+  // Prefer the live DB catalog (kept in sync by App.jsx) so Piyu quotes
   // real current prices/stock; only fall back to the bundled demo data
   // when the backend hasn't loaded anything yet.
   const catalog = (productsList && productsList.length > 0) ? productsList : PRODUCTS_DATA;
@@ -373,7 +373,7 @@ export default function Chatbot({ onNavigateProducts, productsList }) {
     }, delay);
   };
 
-  // Handle Text Submit in Input Box (Yogi Master Engine & Tool Integration)
+  // Handle Text Submit in Input Box (Piyu Master Engine & Tool Integration)
   const handleSendText = async (e) => {
     e?.preventDefault();
     if (!inputValue.trim()) return;
@@ -385,22 +385,36 @@ export default function Chatbot({ onNavigateProducts, productsList }) {
 
     let replyText = null;
     let targetNavCategory = null;
+    let didHandoff = false;
 
     try {
-      // Call RAG Backend Endpoint /api/chatbot/ask.php
-      const ragRes = await apiService.askChatbot(userQuery);
+      // Call the backend LLM endpoint /api/chatbot/ask.php, passing recent
+      // conversation turns (so Piyu has real memory of this session) and the
+      // customer's session token if logged in (so it can look up their name
+      // and past orders instead of only ever talking to a stranger).
+      const recentHistory = messages.slice(-8).map(m => ({
+        role: m.sender === 'user' ? 'user' : 'assistant',
+        text: m.text
+      }));
+      const ragRes = await apiService.askChatbot(userQuery, {
+        userId: currentUser?.id || null,
+        customerToken: currentUser?.token || null,
+        conversationHistory: recentHistory
+      });
       if (ragRes && ragRes.answer) {
         replyText = ragRes.answer;
+        didHandoff = !!ragRes.handoff;
       }
     } catch (err) {
-      console.warn('RAG backend offline, running Yogi local master prompt engine:', err);
+      console.warn('LLM backend offline, running Piyu local fallback engine:', err);
     }
 
-    // Run Yogi Master Prompt Engine
+    // Run local fallback engine (only reached if the live backend/LLM path
+    // above didn't return an answer at all — e.g. backend unreachable)
     if (!replyText) {
-      const yogiResult = await processYogiQuery(userQuery, sessionState, setSessionState, catalog);
-      replyText = yogiResult.text;
-      targetNavCategory = yogiResult.navCategory;
+      const fallbackResult = await processPiyuQuery(userQuery, sessionState, setSessionState, catalog);
+      replyText = fallbackResult.text;
+      targetNavCategory = fallbackResult.navCategory;
     }
 
     setIsTyping(false);
@@ -417,6 +431,11 @@ export default function Chatbot({ onNavigateProducts, productsList }) {
         <ShoppingBag className="w-3.5 h-3.5" />
         <span>Browse & Shop {navCategory === 'All' ? 'Product Catalog' : `${navCategory} Collection`} ➔</span>
       </button>
+    ) : didHandoff ? (
+      <div className="mt-2.5 w-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold px-3 py-2 rounded-xl flex items-center gap-1.5">
+        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+        <span>Connected to our support team — they'll follow up with you shortly.</span>
+      </div>
     ) : null;
 
     const botMsg = {
@@ -581,7 +600,7 @@ export default function Chatbot({ onNavigateProducts, productsList }) {
       customer_phone: returnTicketForm.customer_phone.trim(),
       category: returnTicketForm.category,
       description: returnTicketForm.description.trim() || `${returnTicketForm.category} reported by customer.`,
-      raised_via: 'Chatbot (Yogi)'
+      raised_via: 'Chatbot (Piyu)'
     };
 
     const res = await apiService.createSupportTicket(ticketPayload);
@@ -726,7 +745,7 @@ export default function Chatbot({ onNavigateProducts, productsList }) {
                   className={`flex items-start gap-2.5 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   {msg.sender === 'bot' && (
-                    <div className="w-7 h-7 rounded-full bg-amber-100 border border-amber-300 text-amber-800 flex items-center justify-center text-xs flex-shrink-0 mt-0.5 shadow-xs">
+                    <div className="w-7 h-7 rounded-full bg-amber-800 border border-amber-700 text-amber-100 flex items-center justify-center text-xs flex-shrink-0 mt-0.5 shadow-xs">
                       <Bot className="w-4 h-4" />
                     </div>
                   )}
@@ -760,7 +779,7 @@ export default function Chatbot({ onNavigateProducts, productsList }) {
               {/* Typing Indicator Animation */}
               {isTyping && (
                 <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-full bg-amber-100 border border-amber-300 text-amber-800 flex items-center justify-center text-xs flex-shrink-0">
+                  <div className="w-7 h-7 rounded-full bg-amber-800 border border-amber-700 text-amber-100 flex items-center justify-center text-xs flex-shrink-0">
                     <Bot className="w-4 h-4" />
                   </div>
                   <div className="bg-amber-50 border border-amber-200 px-4 py-3 rounded-2xl rounded-tl-none flex items-center gap-1.5 shadow-xs">

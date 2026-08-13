@@ -15,10 +15,13 @@ export default function CheckoutPage({
   onNavigateProducts,
   currentUser = null
 }) {
-  // Coupon state
+  // Coupon state — appliedCoupon holds { code, discount } once verified via
+  // apiService.checkCoupon (a preview only; the server always re-validates
+  // and recomputes the real discount when the order is actually placed).
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponError, setCouponError] = useState('');
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
 
   // Shipping Address State
   const [customerName, setCustomerName] = useState(currentUser?.name || '');
@@ -40,6 +43,24 @@ export default function CheckoutPage({
   const [phonePeData, setPhonePeData] = useState(null);
   const [completedOrderDetails, setCompletedOrderDetails] = useState(null);
 
+  // Points redemption — this is only ever a preview; the server
+  // (calculatePointsRedemption in helpers/rewards.php) recomputes and
+  // validates against the real balance, never trusting this client value.
+  const [pointsBalance, setPointsBalance] = useState(0);
+  const [redeemPoints, setRedeemPoints] = useState(0);
+  const [minRedeemThreshold, setMinRedeemThreshold] = useState(100);
+
+  useEffect(() => {
+    (async () => {
+      if (!currentUser?.token) return;
+      const rewards = await apiService.fetchRewards(currentUser.token);
+      if (rewards) {
+        setPointsBalance(rewards.points_balance);
+        if (rewards.min_redeem_threshold != null) setMinRedeemThreshold(rewards.min_redeem_threshold);
+      }
+    })();
+  }, [currentUser]);
+
   // Populate logged in user details if available
   useEffect(() => {
     if (currentUser) {
@@ -55,21 +76,33 @@ export default function CheckoutPage({
   // Math.max(0, ...) guards against a stale/corrupted cart snapshot (a price
   // saved before an admin correction) ever producing a negative total.
   const subtotal = cartItems.reduce((acc, item) => acc + (Math.max(0, item.price) * item.quantity), 0);
-  
-  // Coupon Discount
-  let discountAmount = 0;
-  if (appliedCoupon === 'MONSOON20') {
-    discountAmount = Math.round(subtotal * 0.20);
-  }
+
+  // Total Y.G Rewards points this order will earn — display only, the
+  // server independently awards points on approval/purchase elsewhere.
+  const totalPointsEarned = cartItems.reduce((acc, item) => acc + ((item.points_value || 0) * item.quantity), 0);
+
+  // Coupon discount — a preview from apiService.checkCoupon; the server
+  // always re-validates the code and recomputes the real amount when the
+  // order is actually placed, so a stale/tampered client value here can
+  // never change what's actually charged.
+  const discountAmount = appliedCoupon ? appliedCoupon.discount : 0;
 
   const discountedSubtotal = Math.max(0, subtotal - discountAmount);
 
+  // Client-side preview only (1 point = ₹1, capped at 20% of subtotal —
+  // matches this project's default rewards settings) — the actual discount
+  // charged is always recomputed server-side against the real balance.
+  const meetsRedeemThreshold = pointsBalance >= minRedeemThreshold;
+  const maxRedeemable = meetsRedeemThreshold ? Math.min(pointsBalance, Math.floor(discountedSubtotal * 0.20)) : 0;
+  const pointsDiscount = Math.min(redeemPoints, maxRedeemable);
+
   const shippingFee = 0;
 
-  const grandTotal = discountedSubtotal + shippingFee;
+  const grandTotal = Math.max(0, discountedSubtotal - pointsDiscount) + shippingFee;
 
-  // Coupon Handler
-  const handleApplyCoupon = (e) => {
+  // Coupon Handler — looks the code up against the real admin-managed
+  // coupon table (single-use, fixed ₹ amount) instead of a hardcoded value.
+  const handleApplyCoupon = async (e) => {
     e.preventDefault();
     setCouponError('');
     const code = couponInput.trim().toUpperCase();
@@ -79,15 +112,15 @@ export default function CheckoutPage({
       return;
     }
 
-    if (code === 'MONSOON20') {
-      if (subtotal < 399) {
-        setCouponError('MONSOON20 requires a minimum order subtotal of ₹399.');
-        return;
-      }
-      setAppliedCoupon('MONSOON20');
+    setCheckingCoupon(true);
+    const res = await apiService.checkCoupon(code, subtotal);
+    setCheckingCoupon(false);
+
+    if (res.success) {
+      setAppliedCoupon(res.data);
       setCouponInput('');
     } else {
-      setCouponError('Invalid coupon code. Try MONSOON20 for flat 20% OFF!');
+      setCouponError(res.message || 'Invalid or already-used coupon code.');
     }
   };
 
@@ -172,8 +205,9 @@ export default function CheckoutPage({
         quantity: item.quantity,
         variant: item.selectedVariant ? item.selectedVariant.name : 'Standard'
       })),
-      coupon_code: appliedCoupon,
+      coupon_code: appliedCoupon ? appliedCoupon.code : null,
       discount_amount: discountAmount,
+      redeem_points: pointsDiscount > 0 ? redeemPoints : 0,
       grand_total: grandTotal,
       redirect_url: window.location.origin + '/#order-success'
     };
@@ -234,6 +268,7 @@ export default function CheckoutPage({
 
     const orderData = {
       order_number: paymentResult.order_number || phonePeData?.order_number || ('YG-ORD-' + Math.floor(100000 + Math.random() * 900000)),
+      user_id: currentUser?.id || null,
       customer_name: customerName,
       customer_email: customerEmail,
       customer_phone: customerPhone,
@@ -242,6 +277,8 @@ export default function CheckoutPage({
       state,
       pincode,
       total_amount: grandTotal,
+      redeem_points: pointsDiscount > 0 ? redeemPoints : 0,
+      coupon_code: appliedCoupon ? appliedCoupon.code : null,
       payment_method: paymentResult.payment_method || 'PhonePe',
       transaction_id: paymentResult.transaction_id || phonePeData?.merchant_transaction_id,
       order_status: 'processing',
@@ -369,18 +406,18 @@ export default function CheckoutPage({
         </div>
 
         {/* Page Header Banner */}
-        <div className="bg-gradient-to-r from-amber-900 via-amber-800 to-amber-950 text-white rounded-3xl p-6 sm:p-8 mb-8 shadow-xl relative overflow-hidden">
+        <div className="bg-gradient-to-r from-amber-50 via-amber-100 to-amber-50 text-slate-900 rounded-3xl p-6 sm:p-8 mb-8 shadow-xl relative overflow-hidden">
           <div className="absolute right-0 top-0 opacity-15 translate-x-8 -translate-y-8">
             <ShoppingBag className="w-64 h-64 text-amber-300" />
           </div>
           <div className="relative z-10">
-            <span className="bg-amber-400/20 text-amber-300 text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider border border-amber-400/30 mb-3 inline-block">
+            <span className="bg-amber-900/90 text-amber-100 text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider border border-amber-700 mb-3 inline-block">
               100% SECURE PREPAID CHECKOUT
             </span>
-            <h1 className="text-2xl sm:text-4xl font-black text-amber-100 tracking-tight">
+            <h1 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight">
               Review Cart & Complete Order
             </h1>
-            <p className="text-xs sm:text-sm text-amber-200/80 mt-1 max-w-xl font-medium">
+            <p className="text-xs sm:text-sm text-amber-800/80 mt-1 max-w-xl font-medium">
               Direct dispatch from Y.G® Tirunelveli factory since 1932. Enjoy free shipping on orders above ₹499!
             </p>
           </div>
@@ -460,6 +497,11 @@ export default function CheckoutPage({
                             <p className="text-[11px] font-semibold text-amber-800 mt-0.5">
                               {item.selectedVariant ? `Pack: ${item.selectedVariant.name}` : `Category: ${item.category || 'Asafoetida'}`}
                             </p>
+                            {item.comboSource && (
+                              <p className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5 mt-1 inline-flex items-center gap-1">
+                                🎁 Part of "{item.comboSource}" combo — remove below if not needed
+                              </p>
+                            )}
                           </div>
                           
                           <button
@@ -522,10 +564,10 @@ export default function CheckoutPage({
                       <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                       <div>
                         <div className="font-extrabold text-xs text-emerald-950">
-                          Coupon <span className="underline">{appliedCoupon}</span> Applied!
+                          Coupon <span className="underline">{appliedCoupon.code}</span> Applied!
                         </div>
                         <div className="text-[11px] text-emerald-800 font-semibold">
-                          You saved ₹{discountAmount} (Flat 20% OFF)
+                          You saved ₹{discountAmount}
                         </div>
                       </div>
                     </div>
@@ -543,14 +585,15 @@ export default function CheckoutPage({
                         type="text"
                         value={couponInput}
                         onChange={(e) => setCouponInput(e.target.value)}
-                        placeholder="Enter code (e.g. MONSOON20)"
+                        placeholder="Enter coupon code"
                         className="flex-1 px-4 py-2.5 border border-slate-300 rounded-xl text-xs font-bold uppercase tracking-wider focus:outline-none focus:ring-2 focus:ring-amber-500"
                       />
                       <button
                         type="submit"
-                        className="bg-amber-800 hover:bg-amber-900 text-white font-extrabold text-xs px-5 py-2.5 rounded-xl transition cursor-pointer"
+                        disabled={checkingCoupon}
+                        className="bg-amber-800 hover:bg-amber-900 disabled:opacity-60 text-white font-extrabold text-xs px-5 py-2.5 rounded-xl transition cursor-pointer"
                       >
-                        Apply
+                        {checkingCoupon ? 'Checking...' : 'Apply'}
                       </button>
                     </div>
                     {couponError && (
@@ -558,12 +601,49 @@ export default function CheckoutPage({
                         <AlertCircle className="w-3.5 h-3.5" /> {couponError}
                       </p>
                     )}
-                    <p className="text-[11px] text-slate-500 font-medium">
-                      💡 Tip: Try promo code <strong className="text-amber-800">MONSOON20</strong> for 20% discount on orders ₹399+.
-                    </p>
                   </form>
                 )}
               </div>
+
+              {/* 2b. Redeem Rewards Points */}
+              {currentUser?.token && pointsBalance > 0 && (
+                <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-md">
+                  <div className="flex items-center gap-2 mb-3">
+                    <Sparkles className="w-5 h-5 text-amber-700" />
+                    <h3 className="font-extrabold text-slate-900 text-sm sm:text-base">
+                      Redeem Y.G® Rewards Points
+                    </h3>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mb-3">
+                    You have <strong className="text-amber-800">{pointsBalance} points</strong> (1 point = ₹1). Redeemable up to 20% of your order.
+                  </p>
+                  {!meetsRedeemThreshold ? (
+                    <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-2.5 font-semibold">
+                      🔒 Save {minRedeemThreshold - pointsBalance} more point{minRedeemThreshold - pointsBalance === 1 ? '' : 's'} to unlock redemption (minimum {minRedeemThreshold} points required).
+                    </p>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="range"
+                          min={0}
+                          max={maxRedeemable}
+                          value={Math.min(redeemPoints, maxRedeemable)}
+                          onChange={(e) => setRedeemPoints(parseInt(e.target.value, 10))}
+                          className="flex-1 accent-amber-700"
+                          disabled={maxRedeemable === 0}
+                        />
+                        <span className="text-xs font-extrabold text-amber-800 w-24 text-right">
+                          {pointsDiscount > 0 ? `-₹${pointsDiscount}` : '₹0'}
+                        </span>
+                      </div>
+                      {maxRedeemable === 0 && (
+                        <p className="text-[11px] text-slate-400 mt-2">Add more items to your cart to unlock points redemption.</p>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
 
               {/* 3. Delivery Shipping Address Form */}
               <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-md">
@@ -709,8 +789,22 @@ export default function CheckoutPage({
 
                   {discountAmount > 0 && (
                     <div className="flex justify-between text-emerald-700">
-                      <span>Promo Discount ({appliedCoupon})</span>
+                      <span>Promo Discount ({appliedCoupon.code})</span>
                       <span className="font-extrabold">-₹{discountAmount}</span>
+                    </div>
+                  )}
+
+                  {pointsDiscount > 0 && (
+                    <div className="flex justify-between text-amber-700">
+                      <span>Rewards Points Redeemed ({Math.min(redeemPoints, maxRedeemable)} pts)</span>
+                      <span className="font-extrabold">-₹{pointsDiscount}</span>
+                    </div>
+                  )}
+
+                  {totalPointsEarned > 0 && (
+                    <div className="flex justify-between text-emerald-700">
+                      <span>🪙 You'll Earn</span>
+                      <span className="font-extrabold">{totalPointsEarned} points</span>
                     </div>
                   )}
 

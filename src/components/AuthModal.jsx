@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, User, Phone, Lock, MapPin, ArrowRight, UserCheck, Eye, EyeOff } from 'lucide-react';
+import { X, User, Phone, Lock, MapPin, ArrowRight, UserCheck, Eye, EyeOff, Gift } from 'lucide-react';
 import { apiService } from '../services/api';
 
 const DEFAULT_CUSTOMER_ACCOUNTS = [
@@ -45,7 +45,7 @@ const getRegisteredUsers = () => {
   return DEFAULT_CUSTOMER_ACCOUNTS;
 };
 
-export default function AuthModal({ isOpen, onClose, onLogin, initialTab = 'login', promptReason = '' }) {
+export default function AuthModal({ isOpen, onClose, onLogin, initialTab = 'login', promptReason = '', referralCode = '' }) {
   const [activeTab, setActiveTab] = useState(initialTab); // 'login' | 'signup'
   
   // Login Form State
@@ -63,6 +63,10 @@ export default function AuthModal({ isOpen, onClose, onLogin, initialTab = 'logi
   const [showSignUpPassword, setShowSignUpPassword] = useState(false);
   const [signUpError, setSignUpError] = useState('');
   const [signingUp, setSigningUp] = useState(false);
+  // Pre-filled from a ?ref= link if that's how the visitor arrived, but also
+  // freely editable — someone who just heard a code verbally (not via a
+  // link) previously had no way to enter it at all.
+  const [signUpReferralCode, setSignUpReferralCode] = useState(referralCode || '');
 
   if (!isOpen) return null;
 
@@ -186,7 +190,8 @@ export default function AuthModal({ isOpen, onClose, onLogin, initialTab = 'logi
       phone: cleanMobile,
       email: '',
       password: signUpPassword,
-      address: cleanAddress
+      address: cleanAddress,
+      referral_code: signUpReferralCode.trim() || undefined
     });
     setSigningUp(false);
 
@@ -220,14 +225,14 @@ export default function AuthModal({ isOpen, onClose, onLogin, initialTab = 'logi
         </button>
 
         {/* Top Header Banner */}
-        <div className="bg-gradient-to-r from-amber-950 via-amber-900 to-amber-950 p-6 text-white text-center space-y-1">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center mb-2">
-            <UserCheck className="w-6 h-6 text-amber-300" />
+        <div className="bg-gradient-to-r from-amber-50 via-amber-100 to-amber-50 p-6 text-slate-900 text-center space-y-1 border-b border-amber-200">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-800/90 border border-amber-700 flex items-center justify-center mb-2">
+            <UserCheck className="w-6 h-6 text-amber-200" />
           </div>
           <h2 className="text-xl font-extrabold font-serif-heading">
             {activeTab === 'login' ? 'Customer Login' : 'Create New Account'}
           </h2>
-          <p className="text-xs text-amber-200/80">
+          <p className="text-xs text-amber-800/80">
             {promptReason || 'Access verified customer reviews, orders & instant checkout'}
           </p>
         </div>
@@ -371,6 +376,20 @@ export default function AuthModal({ isOpen, onClose, onLogin, initialTab = 'logi
                   className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-amber-500 focus:outline-none"
                 />
                 <MapPin className="w-4 h-4 text-amber-700 absolute left-3 top-3" />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">Referral Code (Optional)</label>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={signUpReferralCode}
+                  onChange={(e) => setSignUpReferralCode(e.target.value.toUpperCase())}
+                  placeholder="Got a code from a friend? Enter it here"
+                  className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold uppercase tracking-wider focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                />
+                <Gift className="w-4 h-4 text-amber-700 absolute left-3 top-2.5" />
               </div>
             </div>
 

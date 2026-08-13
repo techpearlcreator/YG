@@ -38,17 +38,17 @@ export default function ContactPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
         
         {/* Contact Page Hero Header */}
-        <div className="bg-gradient-to-r from-amber-950 via-amber-900 to-amber-950 rounded-3xl p-8 lg:p-14 text-white shadow-2xl relative overflow-hidden border border-amber-800">
+        <div className="bg-gradient-to-r from-amber-50 via-amber-100 to-amber-50 rounded-3xl p-8 lg:p-14 text-slate-900 shadow-2xl relative overflow-hidden border border-amber-200">
           <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-          
+
           <div className="relative z-10 max-w-3xl space-y-4">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 uppercase tracking-widest bg-amber-900/80 px-3 py-1 rounded-full border border-amber-700">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-100 uppercase tracking-widest bg-amber-900/90 px-3 py-1 rounded-full border border-amber-700">
               <Phone className="w-3.5 h-3.5 text-amber-400" /> Get In Touch With Y.G®
             </span>
-            <h1 className="text-3xl sm:text-5xl font-extrabold font-serif-heading text-white leading-tight">
+            <h1 className="text-3xl sm:text-5xl font-extrabold font-serif-heading text-slate-900 leading-tight">
               Contact Mayil Agro Foods
             </h1>
-            <p className="text-sm sm:text-base text-amber-200/90 leading-relaxed">
+            <p className="text-sm sm:text-base text-amber-800/90 leading-relaxed">
               Have a question about our Asafoetida (Hing) products, Health Mix, bulk orders, or factory visits? We are here to assist you!
             </p>
           </div>
@@ -59,8 +59,8 @@ export default function ContactPage() {
           
           {/* Card 1: Phone */}
           <div className="bg-white rounded-3xl p-6 border border-amber-200 shadow-sm hover:shadow-lg transition-all space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center font-bold">
-              <Phone className="w-6 h-6 text-amber-700" />
+            <div className="w-12 h-12 rounded-2xl bg-amber-800 text-amber-50 flex items-center justify-center font-bold">
+              <Phone className="w-6 h-6 text-amber-200" />
             </div>
             <h3 className="font-extrabold text-slate-900 text-base">Customer Helpline</h3>
             <div className="text-xs text-slate-600 space-y-1">
@@ -72,8 +72,8 @@ export default function ContactPage() {
 
           {/* Card 2: Email */}
           <div className="bg-white rounded-3xl p-6 border border-amber-200 shadow-sm hover:shadow-lg transition-all space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center font-bold">
-              <Mail className="w-6 h-6 text-amber-700" />
+            <div className="w-12 h-12 rounded-2xl bg-amber-800 text-amber-50 flex items-center justify-center font-bold">
+              <Mail className="w-6 h-6 text-amber-200" />
             </div>
             <h3 className="font-extrabold text-slate-900 text-base">Email Inquiries</h3>
             <div className="text-xs text-slate-600 space-y-1">
@@ -85,8 +85,8 @@ export default function ContactPage() {
 
           {/* Card 3: Factory Location */}
           <div className="bg-white rounded-3xl p-6 border border-amber-200 shadow-sm hover:shadow-lg transition-all space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center font-bold">
-              <MapPin className="w-6 h-6 text-amber-700" />
+            <div className="w-12 h-12 rounded-2xl bg-amber-800 text-amber-50 flex items-center justify-center font-bold">
+              <MapPin className="w-6 h-6 text-amber-200" />
             </div>
             <h3 className="font-extrabold text-slate-900 text-base">Factory & Plant</h3>
             <div className="text-xs text-slate-600 space-y-1">
@@ -97,8 +97,8 @@ export default function ContactPage() {
 
           {/* Card 4: Working Hours */}
           <div className="bg-white rounded-3xl p-6 border border-amber-200 shadow-sm hover:shadow-lg transition-all space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center font-bold">
-              <Clock className="w-6 h-6 text-amber-700" />
+            <div className="w-12 h-12 rounded-2xl bg-amber-800 text-amber-50 flex items-center justify-center font-bold">
+              <Clock className="w-6 h-6 text-amber-200" />
             </div>
             <h3 className="font-extrabold text-slate-900 text-base">Working Hours</h3>
             <div className="text-xs text-slate-600 space-y-1">
@@ -116,7 +116,7 @@ export default function ContactPage() {
           {/* Office Address & Info */}
           <div className="lg:col-span-5 space-y-6">
             <div className="space-y-2">
-              <span className="text-xs font-bold text-amber-700 uppercase tracking-widest bg-amber-100 px-3 py-1 rounded-full">
+              <span className="text-xs font-bold text-amber-100 uppercase tracking-widest bg-amber-800 px-3 py-1 rounded-full">
                 Head Office
               </span>
               <h2 className="text-3xl font-extrabold text-slate-900 font-serif-heading">
@@ -126,32 +126,42 @@ export default function ContactPage() {
             </div>
 
             <div className="space-y-4 text-xs text-slate-700">
-              <div className="flex items-start gap-3 bg-amber-50/60 p-4 rounded-2xl border border-amber-200/80">
-                <Building2 className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+              <div className="flex items-start gap-3 bg-amber-800/95 p-4 rounded-2xl border border-amber-600/50">
+                <Building2 className="w-5 h-5 text-amber-200 shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="font-bold text-slate-900">Registered Office Address</h4>
-                  <p className="text-slate-600 leading-relaxed pt-1">
+                  <h4 className="font-bold text-white">Registered Office Address</h4>
+                  <p className="text-amber-100/90 leading-relaxed pt-1">
                     Mayil Agro Foods, #1/303, M.K Nagar, Near HP Station, Tenkasi Main Road, Abishekapatti, Tirunelveli – 627012, Tamil Nadu, India.
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-start gap-3 bg-amber-50/60 p-4 rounded-2xl border border-amber-200/80">
-                <Globe className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <div className="flex items-start gap-3 bg-amber-800/95 p-4 rounded-2xl border border-amber-600/50">
+                <Globe className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="font-bold text-slate-900">Global Export Desk</h4>
-                  <p className="text-slate-600 leading-relaxed pt-1">
-                    For international spice trade & bulk export inquiries: <strong className="text-slate-900">sales@yghing.com</strong>
+                  <h4 className="font-bold text-white">Global Export Desk</h4>
+                  <p className="text-amber-100/90 leading-relaxed pt-1">
+                    For international spice trade & bulk export inquiries: <strong className="text-white">sales@yghing.com</strong>
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-start gap-3 bg-amber-50/60 p-4 rounded-2xl border border-amber-200/80">
-                <ShieldCheck className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+              <div className="flex items-start gap-3 bg-amber-800/95 p-4 rounded-2xl border border-amber-600/50">
+                <Phone className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="font-bold text-slate-900">Certifications & Licensing</h4>
-                  <p className="text-slate-600 leading-relaxed pt-1">
-                    FSSAI Central License: <strong>12418027000105</strong> | MSME & NSIC Govt Registered.
+                  <h4 className="font-bold text-white">White Labeling & B2B Enquiry</h4>
+                  <p className="text-amber-100/90 leading-relaxed pt-1">
+                    For private labeling & bulk supply requests: <strong className="text-white">+91 790-456-7978</strong>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 bg-amber-800/95 p-4 rounded-2xl border border-amber-600/50">
+                <ShieldCheck className="w-5 h-5 text-amber-200 shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="font-bold text-white">Certifications & Licensing</h4>
+                  <p className="text-amber-100/90 leading-relaxed pt-1">
+                    FSSAI Central License: <strong className="text-white">12423026000934</strong> | MSME & NSIC Govt Registered.
                   </p>
                 </div>
               </div>
@@ -276,7 +286,7 @@ export default function ContactPage() {
               <span className="text-[10px] font-extrabold text-amber-700 uppercase tracking-widest block">Local Manufacturing & Headquarters</span>
               <h3 className="text-lg font-black text-slate-900 font-serif-heading">Y.G Brand Factory — Abishekapatti, Tirunelveli</h3>
             </div>
-            <span className="bg-amber-100 text-amber-900 font-bold text-xs px-3 py-1 rounded-full border border-amber-200">
+            <span className="bg-amber-800 text-amber-50 font-bold text-xs px-3 py-1 rounded-full border border-amber-700">
               📍 Coordinates: 8.7139° N, 77.7567° E
             </span>
           </div>

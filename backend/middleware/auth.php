@@ -53,3 +53,60 @@ function verifyAdminSession() {
 
     return null;
 }
+
+// Verifies a customer's Bearer token against customer_sessions, mirroring
+// verifyAdminSession(). Returns the user row (id, name, phone, email, ...)
+// or null. Only required on the new money-relevant surfaces (likes, blog
+// submission, points, referral, redemption) — existing features keep
+// trusting a client-sent user_id, unchanged.
+function verifyCustomerSession() {
+    $token = getBearerToken();
+    if (!$token) {
+        return null;
+    }
+    $pdo = getDBConnection();
+    $stmt = $pdo->prepare("
+        SELECT u.id, u.name, u.phone, u.email, u.role
+        FROM customer_sessions s
+        JOIN users u ON u.id = s.user_id
+        WHERE s.token = ? AND s.expires_at > NOW()
+    ");
+    $stmt->execute([$token]);
+    $user = $stmt->fetch();
+    return $user ?: null;
+}
+
+// Officer-role permission gate. super_admin/manager always pass — this is
+// purely additive for the new 'officer' role, so existing accounts see zero
+// behavior change. Call right after verifyAdminSession() in any admin
+// endpoint that should be restricted; it sends a 403 and exits on denial,
+// matching the existing verifyAdminSession() failure pattern.
+function requireSectionAccess($admin, $section) {
+    if (!$admin) {
+        sendJsonResponse(false, 'Unauthorized admin access', null, 401);
+    }
+    if ($admin['role'] !== 'officer') {
+        return true;
+    }
+    $pdo = getDBConnection();
+    $stmt = $pdo->prepare("SELECT can_access FROM admin_permissions WHERE admin_id = ? AND section = ?");
+    $stmt->execute([$admin['id'], $section]);
+    $row = $stmt->fetch();
+    if (!$row || !intval($row['can_access'])) {
+        sendJsonResponse(false, "You don't have access to this section.", null, 403);
+    }
+    return true;
+}
+
+// Whether the given officer is restricted to only rows they created for this
+// section. Always false for super_admin/manager (they see everything).
+function isOwnOnlyRestricted($admin, $section) {
+    if (!$admin || $admin['role'] !== 'officer') {
+        return false;
+    }
+    $pdo = getDBConnection();
+    $stmt = $pdo->prepare("SELECT own_only FROM admin_permissions WHERE admin_id = ? AND section = ?");
+    $stmt->execute([$admin['id'], $section]);
+    $row = $stmt->fetch();
+    return $row ? (bool)intval($row['own_only']) : false;
+}

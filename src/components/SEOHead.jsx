@@ -11,7 +11,8 @@ export default function SEOHead({
   pageType = 'website',
   product = null,
   breadcrumbs = null,
-  faqItems = null
+  faqItems = null,
+  article = null
 }) {
   useEffect(() => {
     // 1. Update Document Title
@@ -154,6 +155,35 @@ export default function SEOHead({
       });
     }
 
+    // Schema C2: Article Schema (blog posts)
+    if (article) {
+      schemas.push({
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        'headline': article.title,
+        'image': [article.image ? (article.image.startsWith('http') ? article.image : `https://yghing.com${article.image}`) : ogImage],
+        'datePublished': article.created_at,
+        'dateModified': article.updated_at || article.created_at,
+        'author': {
+          '@type': 'Person',
+          'name': article.author || 'Mayil Agro Culinary Team'
+        },
+        'publisher': {
+          '@type': 'Organization',
+          'name': 'Y.G Asafoetida (Mayil Agro Foods)',
+          'logo': {
+            '@type': 'ImageObject',
+            'url': 'https://yghing.com/favicon.svg'
+          }
+        },
+        'description': article.excerpt,
+        'mainEntityOfPage': {
+          '@type': 'WebPage',
+          '@id': canonicalUrl
+        }
+      });
+    }
+
     // Schema D: BreadcrumbList Schema
     if (breadcrumbs && breadcrumbs.length > 0) {
       schemas.push({
@@ -194,7 +224,7 @@ export default function SEOHead({
     }
     jsonLdScript.textContent = JSON.stringify(schemas, null, 2);
 
-  }, [title, description, canonicalUrl, ogImage, pageType, product, breadcrumbs, faqItems]);
+  }, [title, description, canonicalUrl, ogImage, pageType, product, breadcrumbs, faqItems, article]);
 
   return null;
 }

@@ -3,8 +3,8 @@ import { Lock, User, ShieldCheck, ArrowRight, KeyRound, AlertCircle, Sparkles, E
 import { apiService } from '../../services/api';
 
 export default function AdminLogin({ onAdminLoginSuccess, onBackToStore }) {
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('AdminPassword123!');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -39,7 +39,7 @@ export default function AdminLogin({ onAdminLoginSuccess, onBackToStore }) {
           <div className="w-16 h-16 bg-gradient-to-tr from-amber-500 to-amber-600 rounded-2xl mx-auto flex items-center justify-center mb-4 shadow-lg shadow-amber-500/25 text-white">
             <ShieldCheck size={36} />
           </div>
-          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-widest text-amber-700 bg-amber-100 px-3 py-1 rounded-full mb-2 border border-amber-200">
+          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-widest text-amber-100 bg-amber-800 px-3 py-1 rounded-full mb-2 border border-amber-700">
             <Sparkles size={12} /> Separate Admin Portal
           </span>
           <h2 className="text-2xl font-black text-slate-900 tracking-tight">Y.G Admin Control Panel</h2>

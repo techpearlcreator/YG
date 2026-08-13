@@ -15,6 +15,7 @@ const STATIC_PAGE_PATHS = {
   'products': '/products',
   'about': '/about',
   'white-labeling': '/white-labeling',
+  'export': '/export',
   'contact': '/contact',
   'blog': '/blog',
   'track-order': '/track-order',

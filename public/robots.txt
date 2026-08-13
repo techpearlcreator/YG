@@ -4,7 +4,10 @@ Allow: /
 Allow: /products
 Allow: /about
 Allow: /white-labeling
+Allow: /export
+Allow: /blog
 Allow: /contact
+Allow: /track-order
 Allow: /images/
 
 # Disallow private user cart, checkout & admin paths

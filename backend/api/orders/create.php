@@ -4,6 +4,8 @@ require_once '../../config/db.php';
 require_once '../../config/phonepe.php';
 require_once '../../helpers/response.php';
 require_once '../../helpers/pricing.php';
+require_once '../../helpers/rewards.php';
+require_once '../../helpers/coupons.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendJsonResponse(false, 'Method not allowed', null, 405);
@@ -21,6 +23,8 @@ $pincode = trim($input['pincode'] ?? '');
 $paymentMethod = trim($input['payment_method'] ?? 'PhonePe');
 $transactionId = trim($input['transaction_id'] ?? '') ?: null;
 $items = $input['items'] ?? [];
+$requestedRedeemPoints = intval($input['redeem_points'] ?? 0);
+$requestedCouponCode = trim($input['coupon_code'] ?? '');
 
 // This endpoint is public/unauthenticated, so a client claiming
 // payment_status=paid is never taken at face value — it's only accepted
@@ -75,26 +79,46 @@ foreach ($items as $item) {
 try {
     $pdo->beginTransaction();
 
-    $totalAmount = 0;
+    $subtotal = 0;
     foreach ($resolvedItems as $r) {
-        $totalAmount += ($r['price'] * $r['quantity']);
+        $subtotal += ($r['price'] * $r['quantity']);
     }
+
+    // Same server-side-only redemption validation as phonepe_initiate.php —
+    // never trust a client-sent discount.
+    $redemption = calculatePointsRedemption($pdo, $userId, $requestedRedeemPoints, $subtotal);
+    $remainingAfterPoints = max(0, $subtotal - $redemption['discount']);
+
+    // Same principle for the coupon — the client's code is just looked up,
+    // the discount amount always comes from the coupons table itself.
+    $coupon = validateCoupon($pdo, $requestedCouponCode, $remainingAfterPoints);
+    $totalAmount = max(0, $remainingAfterPoints - $coupon['discount']);
 
     // Generate unique order number
     $orderNumber = 'YG-ORD-' . strtoupper(substr(md5(uniqid(mt_rand(), true)), 0, 8));
 
     $stmt = $pdo->prepare("
         INSERT INTO orders
-        (order_number, user_id, customer_name, customer_email, customer_phone, shipping_address, city, state, pincode, total_amount, payment_method, transaction_id, payment_status, order_status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (order_number, user_id, customer_name, customer_email, customer_phone, shipping_address, city, state, pincode, total_amount, points_redeemed, points_discount, coupon_code, coupon_discount, payment_method, transaction_id, payment_status, order_status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ");
     $stmt->execute([
         $orderNumber, $userId, $customerName, $customerEmail, $customerPhone,
-        $shippingAddress, $city, $state, $pincode, $totalAmount, $paymentMethod,
+        $shippingAddress, $city, $state, $pincode, $totalAmount, $redemption['points'], $redemption['discount'],
+        $coupon['code'], $coupon['discount'], $paymentMethod,
         $transactionId, $paymentStatus, $orderStatus
     ]);
 
     $orderId = $pdo->lastInsertId();
+
+    // If this order was created already-paid (payment verified above before
+    // any DB writes), settle points/referral/coupon immediately — mirrors
+    // the deferred settlement phonepe_callback.php does for the async flow.
+    if ($paymentStatus === 'paid') {
+        applyRedeemedPointsDeduction($pdo, ['id' => $orderId, 'user_id' => $userId, 'payment_status' => 'pending', 'points_redeemed' => $redemption['points']]);
+        completeReferralIfEligible($pdo, $userId);
+        markCouponUsed($pdo, $coupon['code'], $orderId);
+    }
 
     // Insert order items & update product stock, using the catalog-resolved
     // id/name/price from $resolvedItems — never the client's raw item data.
@@ -121,7 +145,11 @@ try {
     sendJsonResponse(true, "Order placed successfully! Order Number: {$orderNumber}", [
         'order_id' => $orderId,
         'order_number' => $orderNumber,
-        'total_amount' => $totalAmount
+        'total_amount' => $totalAmount,
+        'points_redeemed' => $redemption['points'],
+        'points_discount' => $redemption['discount'],
+        'coupon_code' => $coupon['code'],
+        'coupon_discount' => $coupon['discount']
     ], 201);
 
 } catch (Exception $e) {

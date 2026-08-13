@@ -556,11 +556,15 @@ export const TESTIMONIALS = [
   }
 ];
 
+// ZED, ISO 22000, and IEC certification entries are pending real logo
+// files from the user (public/images/certificates/) before being added here.
 export const CERTIFICATIONS = [
-  { id: 'fssai', name: 'FSSAI Certified', code: 'Lic No. 12418027000123', desc: 'Food Safety & Standards Authority of India', image: '/images/certificates/fssai.jpg' },
+  { id: 'fssai', name: 'FSSAI Certified', code: 'Lic No. 12423026000934', desc: 'Food Safety & Standards Authority of India', image: '/images/certificates/fssai.jpg' },
   { id: 'msme', name: 'MSME Registered', code: 'Government Recognized Enterprise', desc: 'Micro, Small & Medium Enterprises', image: '/images/certificates/msme.png' },
   { id: 'nsic', name: 'NSIC Member', code: 'Quality Standard Certified', desc: 'National Small Industries Corporation', image: '/images/certificates/nsic.jpg' },
-  { id: 'pureveg', name: '100% Pure Veg', code: 'Green Dot Assurance', desc: 'Strict Vegetarian Processing Line', image: '/images/certificates/pureveg.jpg' }
+  { id: 'zed', name: 'ZED Certified', code: 'Zero Defect Zero Effect', desc: 'Government of India Quality Certification', image: '/images/certificates/zed.png' },
+  { id: 'iso22000', name: 'ISO 22000 Certified', code: 'Food Safety Management', desc: 'International Food Safety Standard', image: '/images/certificates/ISO.webp' },
+  { id: 'iec', name: 'IEC Registered', code: 'Import Export Code', desc: 'Directorate General of Foreign Trade', image: '/images/certificates/IEC.jpg' }
 ];
 
 export const MARKETPLACES = [

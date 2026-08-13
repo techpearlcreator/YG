@@ -44,23 +44,14 @@ const VIDEO_SLIDES = [
     quote: "“Transforming everyday home cooking into rich, aromatic feasts with authentic Tirunelveli spices.”",
     author: "— Y.G. Culinary Experience",
     ctaText: "Shop Spices & Health Mix",
-    mp4: "/video/slide3_opt.mp4",
-    webm: "/video/slide3.webm",
+    mp4: "/video/new-001.mp4",
+    // No dedicated poster frame exists for the new video yet, so this
+    // reuses the old slide 3's poster as the instant-paint placeholder
+    // (shown before the video loads — see the LCP comment below) rather
+    // than leaving it blank, which would regress load performance. Swap
+    // in a real frame from new-001.mp4 whenever one is available.
     poster: "/images/slide3_poster.webp",
     objectPosition: "center 15%",
-    objectFit: "cover",
-    durationMs: 12000
-  },
-  {
-    id: 4,
-    tag: "RADIANT AROMA & PURE BRILLIANCE",
-    quote: "“Infusing everyday dishes with radiant golden aroma, unmatched purity, and authentic traditional taste.”",
-    author: "— Y.G. Golden Master Spice",
-    ctaText: "Discover Premium Asafoetida Jars",
-    mp4: "/video/slide4_opt.mp4",
-    webm: "/video/slide4.webm",
-    poster: "/images/slide4_poster.webp",
-    objectPosition: "center center",
     objectFit: "cover",
     durationMs: 12000
   }

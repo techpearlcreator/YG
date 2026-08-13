@@ -61,6 +61,11 @@ if (!empty($product['gallery_json'])) {
     $decodedGallery = json_decode($product['gallery_json'], true);
     if (is_array($decodedGallery)) $galleryImages = $decodedGallery;
 }
+$comboItems = null;
+if (!empty($product['combo_items_json'])) {
+    $decodedCombo = json_decode($product['combo_items_json'], true);
+    if (is_array($decodedCombo)) $comboItems = $decodedCombo;
+}
 
 $formattedProduct = [
     'id' => $product['id'],
@@ -74,6 +79,7 @@ $formattedProduct = [
     'mrp' => floatval($product['mrp']),
     'sale_price' => floatval($product['sale_price']),
     'price' => floatval($product['sale_price']),
+    'points_value' => intval($product['points_value'] ?? 0),
     'discount_percent' => intval($product['discount_percent']),
     'stock_quantity' => intval($product['stock_quantity']),
     'sold_quantity' => intval($product['sold_quantity']),
@@ -82,7 +88,9 @@ $formattedProduct = [
     'badge' => $product['badge'],
     'image' => $product['image'],
     'galleryImages' => $galleryImages,
+    'video_url' => $product['video_url'] ?? null,
     'variants' => $variants,
+    'comboItems' => $comboItems,
     'is_hot_selling' => (bool)$product['is_hot_selling'],
     'isCombo' => (bool)($product['is_combo'] ?? false),
     'specifications' => $specs,

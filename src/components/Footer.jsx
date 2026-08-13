@@ -36,7 +36,7 @@ export default function Footer({ onNavigate }) {
 
   return (
     <footer className="bg-gradient-to-b from-amber-950 via-slate-950 to-black text-amber-100/90 border-t border-amber-900/60 pt-16 pb-8 relative overflow-hidden">
-      
+
       {/* Decorative top ambient glow */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-px bg-gradient-to-r from-transparent via-amber-500/50 to-transparent" />
       <div className="absolute top-0 right-1/4 w-96 h-96 bg-amber-600/5 rounded-full blur-3xl pointer-events-none" />
@@ -105,7 +105,8 @@ export default function Footer({ onNavigate }) {
               <li><button onClick={() => handleLinkClick('track-order')} className="text-amber-400 font-extrabold hover:text-white transition text-left flex items-center gap-1">🚚 Track Order Status</button></li>
               <li><button onClick={() => handleLinkClick('blog')} className="hover:text-white transition text-left">Y.G® Blog & Recipes</button></li>
               <li><button onClick={() => handleLinkClick('about')} className="hover:text-white transition text-left">About Y.G®</button></li>
-              <li><button onClick={() => handleLinkClick('white-labeling')} className="hover:text-white transition text-left">White Labeling & Exports</button></li>
+              <li><button onClick={() => handleLinkClick('white-labeling')} className="hover:text-white transition text-left">White Labeling</button></li>
+              <li><button onClick={() => handleLinkClick('export')} className="hover:text-white transition text-left">Export</button></li>
               <li><button onClick={() => handleLinkClick('contact')} className="hover:text-white transition text-left">Contact & Inquiry</button></li>
             </ul>
           </div>
@@ -135,7 +136,8 @@ export default function Footer({ onNavigate }) {
                 <MapPin className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
                 <div>
                   <strong className="text-white">MAYIL AGRO FOODS (Y.G® Brand)</strong><br />
-                  #1/303, M.K Nagar, Tenkasi Main Road, Abishekapatti, Tirunelveli – 627012, Tamil Nadu, India.
+                  #1/303, M.K Nagar, Tenkasi Main Road, Abishekapatti, Tirunelveli<br />
+                  – 627012, Tamil Nadu, India.
                 </div>
               </div>
 
@@ -150,7 +152,7 @@ export default function Footer({ onNavigate }) {
               </div>
 
               <div className="pt-1 text-[11px] text-amber-300/80 border-t border-amber-900/50">
-                <span>🛡 FSSAI Lic No: <strong>12415023000123</strong> | Established 1932</span>
+                <span>🛡 FSSAI Lic No: <strong>12423026000934</strong> | Established 1932</span>
               </div>
             </div>
           </div>
@@ -160,7 +162,7 @@ export default function Footer({ onNavigate }) {
         {/* Bottom Copyright & Back to Top */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-amber-300/70 pt-8 border-t border-amber-900/60">
           <p>© 2026 MAYIL AGRO FOODS. All Rights Reserved. Y.G® is a registered trademark.</p>
-          
+
           <button
             onClick={scrollToTop}
             className="flex items-center gap-1.5 bg-amber-900/60 hover:bg-amber-800 text-amber-200 hover:text-white px-4 py-2 rounded-full border border-amber-700 transition cursor-pointer"

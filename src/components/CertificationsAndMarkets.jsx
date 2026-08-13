@@ -32,7 +32,7 @@ export default function CertificationsAndMarkets() {
         {/* Part 1: Our Certifications (Section 2.4) */}
         <div>
           <div className="text-center max-w-2xl mx-auto mb-10 space-y-2">
-            <span className="text-xs font-bold text-amber-700 uppercase tracking-widest bg-amber-100 px-3 py-1 rounded-full">
+            <span className="text-xs font-bold text-amber-100 uppercase tracking-widest bg-amber-800 px-3 py-1 rounded-full">
               Quality Assurance
             </span>
             <h2 className="text-3xl font-extrabold text-slate-900 font-serif-heading">
@@ -70,24 +70,24 @@ export default function CertificationsAndMarkets() {
         </div>
 
         {/* Part 2: Marketplace Presence (2 x 3 Matrix Layout) */}
-        <div className="bg-gradient-to-r from-slate-950 via-amber-950 to-slate-950 rounded-3xl p-8 lg:p-12 text-white shadow-2xl relative overflow-hidden border border-amber-900/50 space-y-8">
-          
+        <div className="bg-gradient-to-r from-amber-50 via-amber-100 to-amber-50 rounded-3xl p-8 lg:p-12 text-slate-900 shadow-2xl relative overflow-hidden border border-amber-200 space-y-8">
+
           {/* Decorative glow elements */}
           <div className="absolute -top-24 -right-24 w-80 h-80 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-24 -left-24 w-80 h-80 bg-yellow-500/10 rounded-full blur-3xl pointer-events-none" />
-          
+
           {/* Header */}
           <div className="text-center max-w-3xl mx-auto space-y-3 relative z-10">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 uppercase tracking-widest bg-amber-900/90 px-3.5 py-1 rounded-full border border-amber-700/60 shadow-sm">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-100 uppercase tracking-widest bg-amber-900 px-3.5 py-1 rounded-full border border-amber-700/60 shadow-sm">
               Marketplace Presence
             </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-serif-heading text-white leading-tight">
+            <h2 className="text-3xl sm:text-4xl font-extrabold font-serif-heading text-slate-900 leading-tight">
               Available On Your Favorite Platforms
             </h2>
-            <p className="text-xs sm:text-sm text-amber-200/90 leading-relaxed">
+            <p className="text-xs sm:text-sm text-amber-800/90 leading-relaxed">
               Prefer ordering via your trusted shopping app? Y.G® products are officially listed with genuine seal protection & express nationwide delivery options.
             </p>
-            <div className="pt-1 text-xs font-semibold text-amber-400 flex items-center justify-center gap-1.5">
+            <div className="pt-1 text-xs font-semibold text-amber-700 flex items-center justify-center gap-1.5">
               <Check className="w-4 h-4 text-emerald-400" /> Guaranteed 100% Authentic Product Listings
             </div>
           </div>
@@ -114,7 +114,7 @@ export default function CertificationsAndMarkets() {
 
                 {/* Badges & Tags */}
                 <div className="space-y-1 w-full pt-3 border-t border-slate-100">
-                  <span className="inline-block text-xs font-extrabold text-amber-900 bg-amber-100/90 group-hover:bg-amber-200 px-4 py-1 rounded-full border border-amber-300/80">
+                  <span className="inline-block text-xs font-extrabold text-amber-100 bg-amber-800 group-hover:bg-amber-900 px-4 py-1 rounded-full border border-amber-700">
                     {mp.tag}
                   </span>
                   <p className="text-xs text-slate-500 font-semibold tracking-tight">

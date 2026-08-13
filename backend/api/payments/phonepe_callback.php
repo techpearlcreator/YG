@@ -4,6 +4,8 @@ require_once '../../config/db.php';
 require_once '../../config/phonepe.php';
 require_once '../../helpers/response.php';
 require_once '../../helpers/inventory.php';
+require_once '../../helpers/rewards.php';
+require_once '../../helpers/coupons.php';
 
 $merchantTransactionId = '';
 
@@ -78,6 +80,16 @@ try {
         WHERE transaction_id = ?
     ");
     $stmt->execute([$newPaymentStatus, $newOrderStatus, $merchantTransactionId]);
+
+    // Points/referral settlement only fires once, guarded by the order's
+    // payment_status still being 'pending' in the $order row fetched above
+    // (i.e. before this callback's own UPDATE) — a repeat callback for the
+    // same transaction is a no-op here.
+    if ($order && $paymentSuccess) {
+        applyRedeemedPointsDeduction($pdo, $order);
+        completeReferralIfEligible($pdo, $order['user_id']);
+        markCouponUsed($pdo, $order['coupon_code'], $order['id']);
+    }
 
     $orderNumber = $order['order_number'] ?? '';
 

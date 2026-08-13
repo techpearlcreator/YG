@@ -16,14 +16,14 @@ export default function WishlistModal({ isOpen, onClose, wishlist = [], toggleWi
       <div className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-amber-200 overflow-hidden z-10 flex flex-col max-h-[85vh]">
         
         {/* Header */}
-        <div className="p-6 bg-gradient-to-r from-amber-950 via-amber-900 to-amber-950 text-white flex items-center justify-between">
+        <div className="p-6 bg-gradient-to-r from-amber-50 via-amber-100 to-amber-50 text-slate-900 flex items-center justify-between border-b border-amber-200">
           <div className="flex items-center gap-2">
-            <Heart className="w-5 h-5 text-rose-400 fill-rose-400" />
+            <Heart className="w-5 h-5 text-rose-500 fill-rose-500" />
             <h2 className="text-lg font-extrabold font-serif-heading">Your Saved Wishlist ({wishlistedProducts.length})</h2>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-amber-800 text-amber-200 transition"
+            className="p-1.5 rounded-full hover:bg-amber-200 text-amber-800 transition"
           >
             <X className="w-5 h-5" />
           </button>

@@ -81,7 +81,10 @@ export default function TestimonialsAndSocial() {
 
   const refreshTestimonials = async () => {
     const fetched = await apiService.fetchTestimonials();
-    if (Array.isArray(fetched) && fetched.length > 0) setTestimonials(fetched);
+    // Trust any real array, including an empty one — an admin deactivating
+    // every testimonial is a legitimate state, not a fetch failure, and it
+    // shouldn't keep showing the bundled demo reviews as if they were real.
+    if (Array.isArray(fetched)) setTestimonials(fetched);
   };
 
   useEffect(() => {
@@ -103,13 +106,19 @@ export default function TestimonialsAndSocial() {
     return () => clearInterval(interval);
   }, [isPaused, activeTestimonials.length]);
 
+  // Genuinely zero active testimonials (not a fetch failure — that's
+  // handled above) — the Prev/Next controls below assume at least one
+  // slide (they compute `% activeTestimonials.length`), so render nothing
+  // rather than a carousel with dead buttons and no cards.
+  if (activeTestimonials.length === 0) return null;
+
   return (
     <section className="py-12 sm:py-16 bg-gradient-to-b from-white via-amber-50/40 to-white border-b border-amber-100">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 sm:space-y-16">
         
         {/* Google Reviews Badge Header */}
         <div className="text-center max-w-3xl mx-auto space-y-3">
-          <div className="inline-flex items-center gap-2 bg-amber-100 text-amber-950 text-xs font-bold px-4 py-1.5 rounded-full border border-amber-300">
+          <div className="inline-flex items-center gap-2 bg-amber-800 text-amber-50 text-xs font-bold px-4 py-1.5 rounded-full border border-amber-700">
             <span className="flex items-center text-yellow-500">
               <Star className="w-4 h-4 fill-yellow-500" />
               <Star className="w-4 h-4 fill-yellow-500" />
@@ -216,7 +225,7 @@ export default function TestimonialsAndSocial() {
           <div className="flex items-center justify-between pt-4 border-t border-slate-100">
             <button
               onClick={() => setCurrentSlide(prev => (prev - 1 + activeTestimonials.length) % activeTestimonials.length)}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-600 hover:text-white text-amber-900 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-xl bg-amber-800 hover:bg-amber-600 hover:text-white text-amber-50 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
               title="Previous Review"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -239,7 +248,7 @@ export default function TestimonialsAndSocial() {
 
             <button
               onClick={() => setCurrentSlide(prev => (prev + 1) % activeTestimonials.length)}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-600 hover:text-white text-amber-900 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-xl bg-amber-800 hover:bg-amber-600 hover:text-white text-amber-50 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
               title="Next Review"
             >
               <span className="hidden sm:inline">Next</span>

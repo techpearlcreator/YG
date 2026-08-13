@@ -4,7 +4,7 @@
     "topic": "Chatbot Assistant Identity & Role",
     "category": "Identity",
     "keywords": ["who are you", "who r u", "who created you", "what is your name", "tell me about yourself", "who are u", "identity", "role", "what can you do"],
-    "content": "I am the official virtual customer support assistant for Y.G® (Mayil Agro Foods). I am trained on our public website, 90+ year heritage, product catalog, pricing, shipping tariffs, return policies, B2B wholesale, and culinary recipes to assist you as a dedicated brand representative."
+    "content": "I'm Piyu, the shopping assistant for Y.G® (Mayil Agro Foods). I can help with our 90+ year heritage, product details, pricing, shipping, return policies, B2B wholesale, and culinary recipes."
   },
   {
     "id": "chunk-site-structure",
@@ -33,13 +33,6 @@
     "category": "About",
     "keywords": ["brand", "legacy", "history", "founder", "established", "1932", "heritage", "company", "tirunelveli", "mayil"],
     "content": "Y.G® (Mayil Agro Foods) is located at #1/303, M.K Nagar, Tenkasi Main Road, Abishekapatti, Tirunelveli - 627012, Tamil Nadu. Founded in 1932 by Late Shri P. Subramanian, Y.G® has over 90+ years of trusted heritage manufacturing FSSAI and MSME certified Asafoetida (Hing) and Multigrain Health Mix."
-  },
-  {
-    "id": "chunk-catalog-overview",
-    "topic": "Complete Product Catalog & Available Items",
-    "category": "Products",
-    "keywords": ["available products", "what products", "product list", "items", "catalog", "buy", "store", "all products", "prices", "what do you sell", "range"],
-    "content": "🌿 Y.G® Official Product Catalog:\n\n1) 🥣 Y.G® 500g Sprouted Health Mix (+ Free 50g Premium Hing Powder) - ₹335 (MRP ₹350, 4% OFF)\n• Variants: 200g (₹125), 500g + Free Hing (₹335), 1kg Family Saver (₹620)\n\n2) 🥣 Y.G® 200g Sprouted Health Mix (+ Free 50g Gold Hing Cake) - ₹99 (MRP ₹140, 29% OFF)\n\n3) 🧄 Y.G® Gold Compound Asafoetida Cake (100g Jar) - ₹165 (MRP ₹185, 11% OFF)\n• Variants: 50g Box (₹85), 100g Jar (₹165), 250g Container (₹380), 500g Commercial Pack (₹720)\n\n4) 🧄 Y.G® Premium Powdered Asafoetida (100g Easy Pour Jar) - ₹145 (MRP ₹160, 9% OFF)\n• Variants: 50g Bottle (₹75), 100g Easy Pour Jar (₹145), 250g Refill Pouch (₹320), 500g Bulk Jar (₹620)\n\n5) 🌾 Y.G® Pure Gluten-Free Asafoetida (100g Organic Jar) - ₹195 (MRP ₹220, 11% OFF)\n• Variants: 50g (₹105), 100g (₹195), 250g (₹440)\n\n6) 🪔 Y.G® Natural Loban Sambrani Dhoop Cups (Pack of 12 Cups) - ₹120 (MRP ₹150, 20% OFF)\n\nAll items are 100% vegetarian, FSSAI & MSME certified, shipped direct from our Tirunelveli factory!"
   },
   {
     "id": "chunk-hing-products",

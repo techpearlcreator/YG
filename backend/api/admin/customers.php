@@ -67,11 +67,24 @@ if ($method === 'PUT') {
         sendJsonResponse(false, 'Customer ID required', null, 400);
     }
 
-    $name = trim($input['name'] ?? '');
-    $phone = trim($input['phone'] ?? '');
-    $email = trim($input['email'] ?? '');
-    $address = trim($input['address'] ?? '');
-    $status = trim($input['status'] ?? 'active');
+    $lookup = $pdo->prepare("SELECT * FROM users WHERE id = ?");
+    $lookup->execute([$id]);
+    $existing = $lookup->fetch();
+    if (!$existing) {
+        sendJsonResponse(false, 'Customer not found', null, 404);
+    }
+
+    // Genuine partial update — a field left out of the request keeps its
+    // existing value instead of resetting to blank/'active'. This table
+    // holds real customer PII (name/phone/address), so a minimal payload
+    // (e.g. a status-only toggle) silently wiping it would be serious —
+    // same fix already applied to products.php after an omitted-field PUT
+    // wiped product #17's real data.
+    $name = isset($input['name']) ? trim($input['name']) : $existing['name'];
+    $phone = isset($input['phone']) ? trim($input['phone']) : $existing['phone'];
+    $email = isset($input['email']) ? trim($input['email']) : $existing['email'];
+    $address = isset($input['address']) ? trim($input['address']) : $existing['address'];
+    $status = isset($input['status']) ? trim($input['status']) : $existing['status'];
 
     try {
         $stmt = $pdo->prepare("

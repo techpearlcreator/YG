@@ -2,12 +2,21 @@ import React from 'react';
 import { Flame, Star, ShoppingBag, Eye, Heart, ArrowRight } from 'lucide-react';
 import { PRODUCTS_DATA } from '../data/productsData';
 
-export default function HotSellingProducts({ onAddToCart, onBuyNow, onQuickView, toggleWishlist, wishlist, onViewAllProducts, productsList }) {
-  const sourceProducts = (productsList && productsList.length > 0) ? productsList : PRODUCTS_DATA;
+export default function HotSellingProducts({ onAddToCart, onBuyNow, onQuickView, toggleWishlist, wishlist, onViewAllProducts, productsList, catalogLoading }) {
+  // While the real catalog is still being fetched, show nothing (a skeleton,
+  // below) rather than the bundled demo products — falling straight to
+  // PRODUCTS_DATA here caused a visible flash of the wrong product images on
+  // every page load/refresh, since the real data almost always arrives a
+  // moment later and replaces it. Only reach for the bundled fallback once
+  // the fetch has actually finished and still came back empty.
+  const sourceProducts = (productsList && productsList.length > 0)
+    ? productsList
+    : (catalogLoading ? [] : PRODUCTS_DATA);
   // Select top hot selling products (bestsellers, high rating, combos, or is_hot_selling flag)
-  const hotSellingProducts = sourceProducts.filter(p => 
+  const hotSellingProducts = sourceProducts.filter(p =>
     p.is_hot_selling || p.badge === 'BESTSELLER' || p.badge === 'COMBO OFFER' || p.rating >= 4.8
   ).slice(0, 4);
+  const showSkeleton = catalogLoading && hotSellingProducts.length === 0;
 
   return (
     <section id="hot-selling" className="py-10 sm:py-16 bg-[#FFFDF7] border-b border-amber-100">
@@ -38,6 +47,18 @@ export default function HotSellingProducts({ onAddToCart, onBuyNow, onQuickView,
         </div>
 
         {/* Flipkart-Style 2-Column Responsive Square Card Grid */}
+        {showSkeleton ? (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+            {[0, 1, 2, 3].map(i => (
+              <div key={i} className="bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-4 border border-amber-100 animate-pulse space-y-3">
+                <div className="aspect-square bg-amber-50 rounded-xl sm:rounded-2xl" />
+                <div className="h-3 bg-amber-50 rounded w-2/3" />
+                <div className="h-3 bg-amber-50 rounded w-1/2" />
+                <div className="h-8 bg-amber-50 rounded-xl" />
+              </div>
+            ))}
+          </div>
+        ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
           {hotSellingProducts.map(product => {
             const isWishlisted = wishlist.includes(product.id);
@@ -128,7 +149,7 @@ export default function HotSellingProducts({ onAddToCart, onBuyNow, onQuickView,
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-2">
                     <button
                       onClick={() => onAddToCart(product)}
-                      className="w-full bg-amber-100 text-amber-950 hover:bg-amber-200 font-bold text-[11px] sm:text-xs py-2 rounded-lg sm:rounded-xl transition flex items-center justify-center gap-1"
+                      className="w-full bg-amber-800 text-amber-50 hover:bg-amber-900 font-bold text-[11px] sm:text-xs py-2 rounded-lg sm:rounded-xl transition flex items-center justify-center gap-1"
                     >
                       <ShoppingBag className="w-3 h-3" />
                       <span>Add</span>
@@ -148,14 +169,15 @@ export default function HotSellingProducts({ onAddToCart, onBuyNow, onQuickView,
             );
           })}
         </div>
+        )}
 
         {/* Bottom Shop Navigation Banner */}
-        <div className="mt-6 sm:mt-10 bg-gradient-to-r from-amber-900 via-amber-950 to-amber-900 rounded-2xl sm:rounded-3xl p-6 text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl border border-amber-800/60">
+        <div className="mt-6 sm:mt-10 bg-gradient-to-r from-amber-50 via-amber-100 to-amber-50 rounded-2xl sm:rounded-3xl p-6 text-slate-900 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl border border-amber-200">
           <div className="space-y-1 text-center sm:text-left">
-            <h3 className="text-base sm:text-xl font-extrabold font-serif-heading text-amber-100">
+            <h3 className="text-base sm:text-xl font-extrabold font-serif-heading text-slate-900">
               Explore Our Complete Range of Pure Asafoetida, Health Mix & Sambrani
             </h3>
-            <p className="text-xs text-amber-200/80">
+            <p className="text-xs text-amber-800/80">
               Browse all 100% vegetarian products crafted with 90+ years of Tamil Nadu heritage.
             </p>
           </div>

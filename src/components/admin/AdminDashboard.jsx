@@ -3,7 +3,7 @@ import {
   LayoutDashboard, ShoppingBag, ShoppingCart, MessageSquare, 
   Users, Settings, LogOut, Plus, Edit2, Trash2, CheckCircle2, 
   Clock, PackageCheck, AlertCircle, RefreshCw, Eye, Search, Filter, Shield, Sparkles, Layers, FileText, Image as ImageIcon,
-  Upload, Star, Bot, Mail, Send, Check, X, ArrowRight, Download, Sliders, ListFilter, UserPlus, Ban, UserCheck, Quote, BookOpen, MapPin, RotateCcw
+  Upload, Star, Bot, Mail, Send, Check, X, ArrowRight, Download, Sliders, ListFilter, UserPlus, Ban, UserCheck, Quote, BookOpen, MapPin, RotateCcw, Play, Gift, Tag, Package, KeyRound
 } from 'lucide-react';
 import { apiService, DEFAULT_PINCODES } from '../../services/api';
 import { PRODUCTS_DATA, TESTIMONIALS } from '../../data/productsData';
@@ -44,8 +44,36 @@ const DEFAULT_INITIAL_TICKETS = [
   }
 ];
 
+// Sections a super_admin/manager can always see. Officers are restricted to
+// whichever of these their permissions grant (see adminUser.permissions,
+// returned by login.php) — PhonePe settings and Officer Management itself
+// are never grantable to an officer, to prevent privilege escalation.
+const OFFICER_SECTIONS = ['products', 'categories', 'blogs', 'testimonials', 'pincodes', 'reviews', 'tickets', 'inquiries'];
+
 export default function AdminDashboard({ adminUser, onAdminLogout, onReturnToStore, onUpdateProductsCatalog, initialCustomers, initialSubscribers, initialReviews, initialInquiries, onSyncCustomers, onSyncSubscribers, onSyncReviews, onSyncInquiries }) {
-  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' | 'products' | 'orders' | 'tickets' | 'inquiries' | 'reviews' | 'customers' | 'pincodes'
+  const isOfficer = adminUser?.role === 'officer';
+  const isSuperAdmin = adminUser?.role === 'super_admin';
+  const officerPermissions = adminUser?.permissions || [];
+  // Section names here map to this dashboard's own tab ids where they
+  // differ from the backend's section key ('home_reviews' tab === backend's
+  // 'testimonials' section).
+  const hasTabAccess = (tabId) => {
+    if (!isOfficer) return true;
+    if (tabId === 'dashboard') return true; // summary overview, harmless for any officer
+    const section = tabId === 'home_reviews' ? 'testimonials' : tabId;
+    if (!OFFICER_SECTIONS.includes(section)) return false;
+    const perm = officerPermissions.find(p => p.section === section);
+    return !!(perm && Number(perm.can_access));
+  };
+
+  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' | 'products' | 'orders' | 'tickets' | 'inquiries' | 'reviews' | 'customers' | 'pincodes' | 'officers'
+  const [officers, setOfficers] = useState([]);
+  const [isOfficerModalOpen, setIsOfficerModalOpen] = useState(false);
+  const [editingOfficer, setEditingOfficer] = useState(null);
+  const [officerForm, setOfficerForm] = useState({
+    username: '', email: '', password: '', name: '', is_active: true,
+    permissions: OFFICER_SECTIONS.reduce((acc, s) => ({ ...acc, [s]: { can_access: false, own_only: false } }), {})
+  });
   const [stats, setStats] = useState(null);
   const [products, setProducts] = useState(PRODUCTS_DATA);
   const [orders, setOrders] = useState([]);
@@ -83,8 +111,14 @@ export default function AdminDashboard({ adminUser, onAdminLogout, onReturnToSto
   const [phonePeSaveSuccess, setPhonePeSaveSuccess] = useState(false);
   
   const [inquiries, setInquiries] = useState(initialInquiries || []);
+  const [contactMessages, setContactMessages] = useState([]);
   const [subscribers, setSubscribers] = useState(initialSubscribers || []);
   const [customers, setCustomers] = useState(initialCustomers || []);
+  const [referrals, setReferrals] = useState([]);
+  const [coupons, setCoupons] = useState([]);
+  const [couponForm, setCouponForm] = useState({ code: '', discount_amount: '' });
+  const [couponFormError, setCouponFormError] = useState('');
+  const [isSavingCoupon, setIsSavingCoupon] = useState(false);
   const [reviews, setReviews] = useState(initialReviews || []);
   const [homeReviews, setHomeReviews] = useState(TESTIMONIALS);
 
@@ -102,6 +136,7 @@ export default function AdminDashboard({ adminUser, onAdminLogout, onReturnToSto
 
   const [isBlogModalOpen, setIsBlogModalOpen] = useState(false);
   const [editingBlog, setEditingBlog] = useState(null);
+  const [viewingBlogDetail, setViewingBlogDetail] = useState(null);
   const [blogForm, setBlogForm] = useState({
     title: '',
     author: 'Mayil Agro Culinary Team',
@@ -142,7 +177,7 @@ export default function AdminDashboard({ adminUser, onAdminLogout, onReturnToSto
         if (Array.isArray(fetchedOrders)) setOrders(fetchedOrders);
       });
       apiService.fetchAdminTickets(token).then(fetchedTickets => {
-        if (Array.isArray(fetchedTickets) && fetchedTickets.length > 0) setTickets(fetchedTickets);
+        if (Array.isArray(fetchedTickets)) setTickets(fetchedTickets);
       });
       apiService.fetchNewsletterSubscribers(token).then(fetchedSubs => {
         if (Array.isArray(fetchedSubs)) setSubscribers(fetchedSubs);
@@ -150,14 +185,20 @@ export default function AdminDashboard({ adminUser, onAdminLogout, onReturnToSto
       apiService.fetchAdminInquiries(token, 'whitelabel').then(fetchedInquiries => {
         if (Array.isArray(fetchedInquiries)) setInquiries(fetchedInquiries);
       });
+      apiService.fetchAdminInquiries(token, 'contact').then(fetchedContact => {
+        if (Array.isArray(fetchedContact)) setContactMessages(fetchedContact);
+      });
       apiService.fetchAdminProducts(token).then(fetchedProds => {
-        if (fetchedProds && fetchedProds.length > 0) setProducts(fetchedProds);
+        if (Array.isArray(fetchedProds)) setProducts(fetchedProds);
+      });
+      apiService.fetchAdminCategories(token).then(fetchedCats => {
+        if (Array.isArray(fetchedCats)) setCategories(fetchedCats);
       });
       apiService.fetchAdminTestimonials(token).then(fetchedTestimonials => {
         if (Array.isArray(fetchedTestimonials)) setHomeReviews(fetchedTestimonials);
       });
       apiService.fetchAdminBlogs(token).then(fetchedBlogs => {
-        if (Array.isArray(fetchedBlogs) && fetchedBlogs.length > 0) setAdminBlogs(fetchedBlogs);
+        if (Array.isArray(fetchedBlogs)) setAdminBlogs(fetchedBlogs);
       });
       apiService.fetchAdminReviews(token).then(fetchedReviews => {
         if (Array.isArray(fetchedReviews)) setReviews(fetchedReviews);
@@ -165,11 +206,17 @@ export default function AdminDashboard({ adminUser, onAdminLogout, onReturnToSto
       apiService.fetchAdminCustomers(token).then(fetchedCustomers => {
         if (Array.isArray(fetchedCustomers)) setCustomers(fetchedCustomers);
       });
+      apiService.fetchAdminReferrals(token).then(fetchedReferrals => {
+        if (Array.isArray(fetchedReferrals)) setReferrals(fetchedReferrals);
+      });
+      apiService.fetchAdminCoupons(token).then(fetchedCoupons => {
+        if (Array.isArray(fetchedCoupons)) setCoupons(fetchedCoupons);
+      });
       apiService.fetchPhonePeSettings(token).then(fetchedSettings => {
         if (fetchedSettings) setPhonePeSettings(fetchedSettings);
       });
       apiService.fetchAdminPincodes(token).then(fetchedPincodes => {
-        if (Array.isArray(fetchedPincodes) && fetchedPincodes.length > 0) setPincodes(fetchedPincodes);
+        if (Array.isArray(fetchedPincodes)) setPincodes(fetchedPincodes);
       });
     } catch (e) {}
   };
@@ -265,6 +312,10 @@ SHIPPING:
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [viewingProductDetail, setViewingProductDetail] = useState(null);
+  const [dragOverSlot, setDragOverSlot] = useState(null);
+  const [isVideoDragOver, setIsVideoDragOver] = useState(false);
+  const [videoUploadError, setVideoUploadError] = useState('');
+  const MAX_VIDEO_BYTES = 20 * 1024 * 1024; // 20MB raw file — comfortably under the server's 40M post_max_size once base64-inflated
   const [productForm, setProductForm] = useState({
     id: '',
     name: '',
@@ -273,6 +324,7 @@ SHIPPING:
     mrp: 176,
     price: 169,
     sale_price: 169,
+    points_value: 0,
     discount: 4,
     rating: 4.9,
     reviewsCount: 15,
@@ -281,9 +333,11 @@ SHIPPING:
     badge: 'Popular',
     image: '/images/asafoetida_cake.webp',
     galleryImages: '/images/asafoetida_cake.webp, /images/hing_powder.webp',
+    video_url: '',
     description: 'Authentic 100g Hing Cake for daily Indian cooking. Aged resin formula providing rich aroma, smooth digestion support, and authentic South Indian flavor.',
     suggestedProductIds: 'yg-hm-500, yg-gp-100',
     isCombo: false,
+    comboItems: [],
     is_hot_selling: true,
     is_active: true,
     spec_speciality: '100% Natural, No Synthetic Colors',
@@ -295,6 +349,145 @@ SHIPPING:
     spec_netQuantity: '100g',
     spec_countryOfOrigin: 'India'
   });
+
+  // Combo Packs — a dedicated section, separate from the regular product
+  // form. A combo is still stored as a `products` row (isCombo: true,
+  // comboItems), but is only ever created/edited/deleted from here now.
+  const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false);
+  const [changePasswordForm, setChangePasswordForm] = useState({ current_password: '', new_password: '', confirm_password: '' });
+  const [changePasswordError, setChangePasswordError] = useState('');
+  const [changePasswordSuccess, setChangePasswordSuccess] = useState(false);
+  const [isSavingPassword, setIsSavingPassword] = useState(false);
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setChangePasswordError('');
+    if (changePasswordForm.new_password.length < 8) {
+      setChangePasswordError('New password must be at least 8 characters.');
+      return;
+    }
+    if (changePasswordForm.new_password !== changePasswordForm.confirm_password) {
+      setChangePasswordError('New password and confirmation do not match.');
+      return;
+    }
+    setIsSavingPassword(true);
+    const token = adminUser?.token || 'token';
+    const res = await apiService.changeAdminPassword(token, changePasswordForm.current_password, changePasswordForm.new_password);
+    setIsSavingPassword(false);
+    if (!res.success) {
+      setChangePasswordError(res.message || 'Failed to change password.');
+      return;
+    }
+    setChangePasswordSuccess(true);
+    setChangePasswordForm({ current_password: '', new_password: '', confirm_password: '' });
+  };
+
+  const [isComboModalOpen, setIsComboModalOpen] = useState(false);
+  const [editingCombo, setEditingCombo] = useState(null);
+  const [comboDragOver, setComboDragOver] = useState(false);
+  const [comboForm, setComboForm] = useState({
+    id: '', name: '', category: 'Asafoetida', category_id: 2,
+    mrp: 0, price: 0, image: '', description: '', is_active: true,
+    items: []
+  });
+
+  const resetComboForm = () => {
+    setComboForm({
+      id: 'yg-combo-' + Math.floor(1000 + Math.random() * 9000),
+      name: '', category: 'Asafoetida', category_id: 2,
+      mrp: 0, price: 0, image: '', description: '', is_active: true,
+      items: []
+    });
+    setEditingCombo(null);
+  };
+
+  const openCreateComboModal = () => {
+    resetComboForm();
+    setIsComboModalOpen(true);
+  };
+
+  const openEditComboModal = (combo) => {
+    setEditingCombo(combo);
+    setComboForm({
+      id: combo.id,
+      name: combo.name || '',
+      category: combo.category || 'Asafoetida',
+      category_id: combo.category_id || 2,
+      mrp: combo.mrp || 0,
+      price: combo.price || combo.sale_price || 0,
+      image: combo.image || '',
+      description: combo.description || '',
+      is_active: combo.is_active !== false,
+      items: Array.isArray(combo.comboItems) ? combo.comboItems : []
+    });
+    setIsComboModalOpen(true);
+  };
+
+  const handleComboImageFile = async (file) => {
+    if (!file) return;
+    try {
+      const res = await optimizeImageFile(file, 1000, 0.82);
+      setComboForm(prev => ({ ...prev, image: res.dataUrl }));
+    } catch (err) {
+      console.error('Failed to optimize combo image:', err);
+    }
+  };
+
+  const handleSaveCombo = async (e) => {
+    e.preventDefault();
+    const token = adminUser?.token || 'token';
+    const isEdit = !!editingCombo;
+
+    const mrpVal = Math.max(0, floatval(comboForm.mrp));
+    const priceVal = Math.max(0, floatval(comboForm.price));
+    if (!comboForm.name.trim()) {
+      alert('⚠️ Combo name is required.');
+      return;
+    }
+    if (priceVal <= 0) {
+      alert('⚠️ Combo price must be greater than ₹0.');
+      return;
+    }
+    const cleanItems = (comboForm.items || []).filter(ci => ci.product_id);
+    if (cleanItems.length === 0) {
+      alert('⚠️ Add at least one product to this combo.');
+      return;
+    }
+    const calcDiscount = mrpVal > priceVal ? Math.round(((mrpVal - priceVal) / mrpVal) * 100) : 0;
+
+    const comboPayload = {
+      id: comboForm.id || (isEdit ? editingCombo.id : 'yg-combo-' + Date.now()),
+      name: comboForm.name,
+      category: comboForm.category,
+      category_id: comboForm.category_id,
+      mrp: mrpVal,
+      price: priceVal,
+      sale_price: priceVal,
+      discount: calcDiscount,
+      image: comboForm.image || '/images/asafoetida_cake.webp',
+      description: comboForm.description,
+      isCombo: true,
+      comboItems: cleanItems,
+      is_active: comboForm.is_active
+    };
+
+    const res = await apiService.saveAdminProduct(token, comboPayload, isEdit);
+    if (!res.success) {
+      alert(`⚠️ ${res.message || 'Failed to save combo to the database.'}`);
+      return;
+    }
+
+    const refreshed = await apiService.fetchAdminProducts(token);
+    if (Array.isArray(refreshed)) {
+      setProducts(refreshed);
+      if (onUpdateProductsCatalog) onUpdateProductsCatalog(refreshed, true);
+    }
+    window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
+
+    setIsComboModalOpen(false);
+    setEditingCombo(null);
+  };
 
   // Categories power the product form's dropdown. Seeded with the site's
   // original fixed set so the form still works before the DB fetch resolves
@@ -328,6 +521,52 @@ SHIPPING:
     }
   };
 
+  // Category Management Tab (full CRUD, separate from the product form's
+  // inline quick-create above)
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState(null);
+  const [categoryForm, setCategoryForm] = useState({ name: '', description: '', image: '' });
+
+  const resetCategoryForm = () => {
+    setEditingCategory(null);
+    setCategoryForm({ name: '', description: '', image: '' });
+  };
+
+  const openEditCategoryModal = (cat) => {
+    setEditingCategory(cat);
+    setCategoryForm({ name: cat.name || '', description: cat.description || '', image: cat.image || '' });
+    setIsCategoryModalOpen(true);
+  };
+
+  const handleSaveCategory = async (e) => {
+    e.preventDefault();
+    const token = adminUser?.token || 'token';
+    const isEdit = !!editingCategory;
+    const res = isEdit
+      ? await apiService.updateAdminCategory(token, { id: editingCategory.id, ...categoryForm })
+      : await apiService.createAdminCategory(token, categoryForm);
+
+    if (res.success) {
+      const fetched = await apiService.fetchAdminCategories(token);
+      if (Array.isArray(fetched)) setCategories(fetched);
+      setIsCategoryModalOpen(false);
+      resetCategoryForm();
+    } else {
+      alert(`⚠️ ${res.message || 'Failed to save category.'}`);
+    }
+  };
+
+  const handleDeleteCategory = async (cat) => {
+    if (!window.confirm(`Delete category "${cat.name}"? This only works if no active products use it.`)) return;
+    const token = adminUser?.token || 'token';
+    const res = await apiService.deleteAdminCategory(token, cat.id);
+    if (res.success) {
+      setCategories(prev => prev.filter(c => c.id !== cat.id));
+    } else {
+      alert(`⚠️ ${res.message || 'Failed to delete category.'}`);
+    }
+  };
+
   const loadAdminData = async () => {
     setLoading(true);
     const token = adminUser?.token || 'token';
@@ -336,28 +575,31 @@ SHIPPING:
     if (fetchedStats) setStats(fetchedStats);
 
     const fetchedProducts = await apiService.fetchAdminProducts(token);
-    if (fetchedProducts && fetchedProducts.length > 0) setProducts(fetchedProducts);
+    if (Array.isArray(fetchedProducts)) setProducts(fetchedProducts);
 
     const fetchedCategories = await apiService.fetchAdminCategories(token);
-    if (fetchedCategories && fetchedCategories.length > 0) setCategories(fetchedCategories);
+    if (Array.isArray(fetchedCategories)) setCategories(fetchedCategories);
 
     const fetchedOrders = await apiService.fetchAdminOrders(token);
     if (fetchedOrders) setOrders(fetchedOrders);
 
     const fetchedTickets = await apiService.fetchAdminTickets(token);
-    if (fetchedTickets && fetchedTickets.length > 0) setTickets(fetchedTickets);
+    if (Array.isArray(fetchedTickets)) setTickets(fetchedTickets);
 
     const fetchedInquiries = await apiService.fetchAdminInquiries(token, 'whitelabel');
-    if (fetchedInquiries && fetchedInquiries.length > 0) setInquiries(fetchedInquiries);
+    if (Array.isArray(fetchedInquiries)) setInquiries(fetchedInquiries);
+
+    const fetchedContact = await apiService.fetchAdminInquiries(token, 'contact');
+    if (Array.isArray(fetchedContact)) setContactMessages(fetchedContact);
 
     const fetchedSubs = await apiService.fetchNewsletterSubscribers(token);
-    if (fetchedSubs && fetchedSubs.length > 0) setSubscribers(fetchedSubs);
+    if (Array.isArray(fetchedSubs)) setSubscribers(fetchedSubs);
 
     const fetchedTestimonials = await apiService.fetchAdminTestimonials(token);
-    if (fetchedTestimonials && fetchedTestimonials.length > 0) setHomeReviews(fetchedTestimonials);
+    if (Array.isArray(fetchedTestimonials)) setHomeReviews(fetchedTestimonials);
 
     const fetchedBlogs = await apiService.fetchAdminBlogs(token);
-    if (fetchedBlogs && fetchedBlogs.length > 0) setAdminBlogs(fetchedBlogs);
+    if (Array.isArray(fetchedBlogs)) setAdminBlogs(fetchedBlogs);
 
     const fetchedReviews = await apiService.fetchAdminReviews(token);
     if (Array.isArray(fetchedReviews)) setReviews(fetchedReviews);
@@ -365,11 +607,17 @@ SHIPPING:
     const fetchedCustomers = await apiService.fetchAdminCustomers(token);
     if (Array.isArray(fetchedCustomers)) setCustomers(fetchedCustomers);
 
+    const fetchedReferrals = await apiService.fetchAdminReferrals(token);
+    if (Array.isArray(fetchedReferrals)) setReferrals(fetchedReferrals);
+
+    const fetchedCoupons = await apiService.fetchAdminCoupons(token);
+    if (Array.isArray(fetchedCoupons)) setCoupons(fetchedCoupons);
+
     const fetchedPhonePeSettings = await apiService.fetchPhonePeSettings(token);
     if (fetchedPhonePeSettings) setPhonePeSettings(fetchedPhonePeSettings);
 
     const fetchedPincodes = await apiService.fetchAdminPincodes(token);
-    if (fetchedPincodes && fetchedPincodes.length > 0) setPincodes(fetchedPincodes);
+    if (Array.isArray(fetchedPincodes)) setPincodes(fetchedPincodes);
 
     const kbText = await apiService.fetchChatbotKnowledge();
     if (kbText) setKnowledgeText(kbText);
@@ -380,6 +628,93 @@ SHIPPING:
   useEffect(() => {
     loadAdminData();
   }, []);
+
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    (async () => {
+      const token = adminUser?.token || 'token';
+      const fetched = await apiService.fetchOfficers(token);
+      if (Array.isArray(fetched)) setOfficers(fetched);
+      const rewards = await apiService.fetchRewardsSettings(token);
+      if (rewards) setRewardsSettingsForm(rewards);
+    })();
+  }, [isSuperAdmin]);
+
+  const [rewardsSettingsForm, setRewardsSettingsForm] = useState({
+    points_per_blog: 50, points_redeem_rate: 1, points_max_redeem_percent: 20, points_min_redeem_threshold: 100
+  });
+  const [rewardsSettingsSaved, setRewardsSettingsSaved] = useState(false);
+
+  const handleSaveRewardsSettings = async (e) => {
+    e.preventDefault();
+    const token = adminUser?.token || 'token';
+    const res = await apiService.saveRewardsSettings(token, rewardsSettingsForm);
+    if (res.success) {
+      setRewardsSettingsSaved(true);
+      setTimeout(() => setRewardsSettingsSaved(false), 2500);
+    } else {
+      alert(`⚠️ ${res.message || 'Failed to save rewards settings.'}`);
+    }
+  };
+
+  const resetOfficerForm = () => {
+    setEditingOfficer(null);
+    setOfficerForm({
+      username: '', email: '', password: '', name: '', is_active: true,
+      permissions: OFFICER_SECTIONS.reduce((acc, s) => ({ ...acc, [s]: { can_access: false, own_only: false } }), {})
+    });
+  };
+
+  const openEditOfficerModal = (officer) => {
+    setEditingOfficer(officer);
+    const permMap = OFFICER_SECTIONS.reduce((acc, s) => ({ ...acc, [s]: { can_access: false, own_only: false } }), {});
+    (officer.permissions || []).forEach(p => {
+      if (permMap[p.section]) {
+        permMap[p.section] = { can_access: !!Number(p.can_access), own_only: !!Number(p.own_only) };
+      }
+    });
+    setOfficerForm({
+      username: officer.username, email: officer.email, password: '', name: officer.name,
+      is_active: !!Number(officer.is_active), permissions: permMap
+    });
+    setIsOfficerModalOpen(true);
+  };
+
+  const handleSaveOfficer = async (e) => {
+    e.preventDefault();
+    const token = adminUser?.token || 'token';
+    const isEdit = !!editingOfficer;
+    const permissionsPayload = OFFICER_SECTIONS.map(s => ({
+      section: s,
+      can_access: officerForm.permissions[s].can_access,
+      own_only: officerForm.permissions[s].own_only
+    }));
+
+    const payload = isEdit
+      ? { id: editingOfficer.id, name: officerForm.name, email: officerForm.email, is_active: officerForm.is_active, password: officerForm.password || undefined, permissions: permissionsPayload }
+      : { username: officerForm.username, email: officerForm.email, password: officerForm.password, name: officerForm.name, permissions: permissionsPayload };
+
+    const res = await apiService.saveOfficer(token, payload, isEdit);
+    if (res.success) {
+      const fetched = await apiService.fetchOfficers(token);
+      if (Array.isArray(fetched)) setOfficers(fetched);
+      setIsOfficerModalOpen(false);
+      resetOfficerForm();
+    } else {
+      alert(`⚠️ ${res.message || 'Failed to save officer account.'}`);
+    }
+  };
+
+  const handleDeleteOfficer = async (officerId) => {
+    if (!window.confirm('Delete this officer account? This cannot be undone.')) return;
+    const token = adminUser?.token || 'token';
+    const res = await apiService.deleteOfficer(token, officerId);
+    if (res.success) {
+      setOfficers(prev => prev.filter(o => o.id !== officerId));
+    } else {
+      alert(`⚠️ ${res.message || 'Failed to delete officer account.'}`);
+    }
+  };
 
   const handleImageFileDrop = async (e) => {
     e.preventDefault();
@@ -437,6 +772,44 @@ SHIPPING:
     setIsProductModalOpen(true);
   };
 
+  // Shared by both drag-and-drop and click-to-browse for a gallery slot —
+  // images are uploaded as files only (no URL paste), matching how the
+  // video field below works.
+  const applyGalleryFile = async (file, slotIdx) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    try {
+      const res = await optimizeImageFile(file, 1000, 0.82);
+      setProductForm(prev => {
+        const newArr = [...(prev.galleryList || ['', '', '', '', '', ''])];
+        newArr[slotIdx] = res.dataUrl;
+        return { ...prev, galleryList: newArr, image: newArr[0] || prev.image };
+      });
+    } catch (err) {
+      console.error('Failed to optimize product photo:', err);
+    }
+  };
+
+  const applyVideoFile = (file) => {
+    setVideoUploadError('');
+    if (!file) return;
+    if (!file.type.startsWith('video/')) {
+      setVideoUploadError('Please drop a video file (MP4, WebM, MOV, etc.).');
+      return;
+    }
+    if (file.size > MAX_VIDEO_BYTES) {
+      setVideoUploadError(`That video is ${(file.size / (1024 * 1024)).toFixed(1)}MB — please use a file under ${MAX_VIDEO_BYTES / (1024 * 1024)}MB.`);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setProductForm(prev => ({ ...prev, video_url: reader.result }));
+    };
+    reader.onerror = () => {
+      setVideoUploadError('Failed to read that video file — please try again.');
+    };
+    reader.readAsDataURL(file);
+  };
+
   const openEditProductModal = (product) => {
     setEditingProduct(product);
     const specs = product.specifications || {};
@@ -461,7 +834,8 @@ SHIPPING:
         mrp: v.mrp || 0,
         price: v.price || v.sale_price || 0,
         stock: v.stock !== undefined ? v.stock : (v.stock_quantity || 50),
-        sku: v.sku || ''
+        sku: v.sku || '',
+        points: v.points || 0
       }));
     }
 
@@ -473,6 +847,7 @@ SHIPPING:
       mrp: product.mrp || 0,
       price: product.price || product.sale_price || 0,
       sale_price: product.price || product.sale_price || 0,
+      points_value: product.points_value || 0,
       discount: product.discount || product.discount_percent || 0,
       rating: product.rating || 5.0,
       reviewsCount: product.reviewsCount || product.reviews_count || 10,
@@ -481,8 +856,10 @@ SHIPPING:
       badge: product.badge || '',
       image: product.image || '/images/asafoetida_cake.webp',
       galleryList: existingGallery,
+      video_url: product.video_url || '',
       description: product.description || '',
       isCombo: !!product.isCombo,
+      comboItems: Array.isArray(product.comboItems) ? product.comboItems : [],
       is_hot_selling: !!product.is_hot_selling,
       is_active: product.is_active !== undefined ? !!product.is_active : true,
       spec_speciality: specs.speciality || '100% Natural',
@@ -526,7 +903,8 @@ SHIPPING:
         price: floatval(v.price),
         sale_price: floatval(v.price),
         stock: intval(v.stock),
-        sku: v.sku ? v.sku.trim() : `${productForm.id}-v${idx + 1}`
+        sku: v.sku ? v.sku.trim() : `${productForm.id}-v${idx + 1}`,
+        points: intval(v.points || 0)
       }));
 
     const updatedProductObj = {
@@ -537,6 +915,7 @@ SHIPPING:
       mrp: mrpVal,
       price: priceVal,
       sale_price: priceVal,
+      points_value: intval(productForm.points_value),
       discount: calcDiscount,
       rating: floatval(productForm.rating),
       reviewsCount: intval(productForm.reviewsCount),
@@ -547,8 +926,10 @@ SHIPPING:
       badge: productForm.badge,
       image: primaryImg,
       galleryImages: validGallery,
+      video_url: productForm.video_url ? productForm.video_url.trim() : '',
       description: productForm.description,
       isCombo: productForm.isCombo,
+      comboItems: productForm.isCombo ? (productForm.comboItems || []).filter(ci => ci.product_id) : [],
       is_hot_selling: productForm.is_hot_selling,
       is_active: productForm.is_active,
       variants: cleanVariants,
@@ -585,6 +966,7 @@ SHIPPING:
       alert(`⚠️ ${res.message || 'Failed to save product to the database.'}`);
     }
     window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
 
     setIsProductModalOpen(false);
     setEditingProduct(null);
@@ -606,6 +988,7 @@ SHIPPING:
         onUpdateProductsCatalog({ id: productId }, false, true);
       }
       window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
     }
   };
 
@@ -652,8 +1035,9 @@ SHIPPING:
     }
 
     const refreshed = await apiService.fetchAdminProducts(token);
-    if (refreshed && refreshed.length > 0) setProducts(refreshed);
+    if (Array.isArray(refreshed)) setProducts(refreshed);
     window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
 
     if (failCount > 0) {
       alert(`⚠️ Restored with ${failCount} of ${PRODUCTS_DATA.length} default products failing to save. Check your connection and try again.`);
@@ -672,6 +1056,7 @@ SHIPPING:
     const updated = orders.map(o => String(o.id) === String(orderId) ? { ...o, order_status: newStatus } : o);
     setOrders(updated);
     window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
   };
 
   const handleUpdateInquiryStatus = async (inquiryId, newStatus, newNotes = null) => {
@@ -693,6 +1078,61 @@ SHIPPING:
     setInquiries(updated);
     if (onSyncInquiries) onSyncInquiries(updated);
     window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
+  };
+
+  const handleMarkContactMessageRead = async (id) => {
+    const token = adminUser?.token || 'token';
+    const res = await apiService.updateInquiryStatus(token, id, 'read', 'contact');
+    if (!res.success) {
+      alert(`⚠️ ${res.message || 'Failed to update this message.'}`);
+      return;
+    }
+    setContactMessages(prev => prev.map(m => String(m.id) === String(id) ? { ...m, status: 'read' } : m));
+  };
+
+  const handleCreateCoupon = async (e) => {
+    e.preventDefault();
+    setCouponFormError('');
+    const discountAmount = parseFloat(couponForm.discount_amount);
+    if (!discountAmount || discountAmount <= 0) {
+      setCouponFormError('Enter a discount amount greater than 0.');
+      return;
+    }
+    setIsSavingCoupon(true);
+    const token = adminUser?.token || 'token';
+    const res = await apiService.createAdminCoupon(token, {
+      code: couponForm.code.trim(),
+      discount_amount: discountAmount
+    });
+    setIsSavingCoupon(false);
+    if (!res.success) {
+      setCouponFormError(res.message || 'Failed to create coupon.');
+      return;
+    }
+    setCoupons(prev => [{ ...res.data, used_by_order_number: null }, ...prev]);
+    setCouponForm({ code: '', discount_amount: '' });
+  };
+
+  const handleDisableCoupon = async (id) => {
+    const token = adminUser?.token || 'token';
+    const res = await apiService.disableAdminCoupon(token, id);
+    if (!res.success) {
+      alert(`⚠️ ${res.message || 'Failed to disable coupon.'}`);
+      return;
+    }
+    setCoupons(prev => prev.map(c => c.id === id ? { ...c, status: 'disabled' } : c));
+  };
+
+  const handleDeleteCoupon = async (id) => {
+    if (!confirm('Delete this coupon permanently?')) return;
+    const token = adminUser?.token || 'token';
+    const res = await apiService.deleteAdminCoupon(token, id);
+    if (!res.success) {
+      alert(`⚠️ ${res.message || 'Failed to delete coupon.'}`);
+      return;
+    }
+    setCoupons(prev => prev.filter(c => c.id !== id));
   };
 
   const handleSavePhonePeSettings = async (e) => {
@@ -873,6 +1313,7 @@ SHIPPING:
 
     setHomeReviews(finalList);
     window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
     setIsHomeReviewModalOpen(false);
     setEditingHomeReview(null);
   };
@@ -888,6 +1329,7 @@ SHIPPING:
       const filtered = homeReviews.filter(r => String(r.id) !== String(id));
       setHomeReviews(filtered);
       window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
     }
   };
 
@@ -906,6 +1348,7 @@ SHIPPING:
     const updated = homeReviews.map(r => r.id === id ? { ...r, is_active: newActive } : r);
     setHomeReviews(updated);
     window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
   };
 
   // Blog Management Handlers
@@ -975,6 +1418,7 @@ SHIPPING:
 
     setAdminBlogs(finalList);
     window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
     setIsBlogModalOpen(false);
     setEditingBlog(null);
   };
@@ -990,7 +1434,23 @@ SHIPPING:
       const filtered = adminBlogs.filter(b => String(b.id) !== String(id));
       setAdminBlogs(filtered);
       window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
     }
+  };
+
+  const handleModerateBlog = async (id, decision) => {
+    const token = adminUser?.token || 'token';
+    const res = await apiService.moderateBlog(token, id, decision);
+    if (!res.success) {
+      alert(`⚠️ ${res.message || 'Failed to moderate this blog post.'}`);
+      return;
+    }
+    setAdminBlogs(prev => prev.map(b => String(b.id) === String(id)
+      ? { ...b, status: decision === 'approve' ? 'approved' : 'rejected', is_published: decision === 'approve' ? 1 : 0 }
+      : b
+    ));
+    window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
   };
 
   // Pincodes Management Handlers
@@ -1053,6 +1513,7 @@ SHIPPING:
     }
     setPincodes(finalList);
     window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
 
     setIsPincodeModalOpen(false);
     setEditingPincode(null);
@@ -1073,6 +1534,7 @@ SHIPPING:
     const updatedList = pincodes.map(p => p.id === id ? { ...p, is_serviceable: newServ ? 1 : 0 } : p);
     setPincodes(updatedList);
     window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
   };
 
   const handleDeletePincode = async (id, pincodeNum) => {
@@ -1086,6 +1548,7 @@ SHIPPING:
       const updatedList = pincodes.filter(p => String(p.id) !== String(id));
       setPincodes(updatedList);
       window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
     }
   };
 
@@ -1114,8 +1577,9 @@ SHIPPING:
     }
 
     const refreshed = await apiService.fetchAdminPincodes(token);
-    if (refreshed && refreshed.length > 0) setPincodes(refreshed);
+    if (Array.isArray(refreshed)) setPincodes(refreshed);
     window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
 
     if (failCount > 0) {
       alert(`⚠️ Restored with ${failCount} of ${DEFAULT_PINCODES.length} default pincodes failing to save. Check your connection and try again.`);
@@ -1198,7 +1662,7 @@ Y.G® OFFICIAL COMMERCIAL QUOTATION:
 ==================================================
 
 Packaging Specifications: 50g, 100g, 200g, 500g Glass Jars, Tins & Pouch packs.
-FSSAI License No: 12415023000123
+FSSAI License No: 12423026000934
 GSTIN: 33AAAAM1234A1Z5
 
 Please reply to this email or call our B2B Export Hotline (+91 72006 22221) to confirm your proforma invoice and sample dispatch.
@@ -1254,6 +1718,7 @@ Tirunelveli, Tamil Nadu, India`;
             <span>Dashboard Overview</span>
           </button>
 
+          {hasTabAccess('products') && (
           <button
             onClick={() => setActiveTab('products')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
@@ -1263,7 +1728,33 @@ Tirunelveli, Tamil Nadu, India`;
             <ShoppingBag size={18} />
             <span>Products Catalog ({products.length})</span>
           </button>
+          )}
 
+          {hasTabAccess('products') && (
+          <button
+            onClick={() => setActiveTab('combos')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
+              activeTab === 'combos' ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Package size={18} />
+            <span>Combo Packs ({products.filter(p => p.isCombo).length})</span>
+          </button>
+          )}
+
+          {hasTabAccess('categories') && (
+          <button
+            onClick={() => setActiveTab('categories')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
+              activeTab === 'categories' ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Layers size={18} />
+            <span>Categories ({categories.length})</span>
+          </button>
+          )}
+
+          {hasTabAccess('blogs') && (
           <button
             onClick={() => setActiveTab('blogs')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
@@ -1273,7 +1764,9 @@ Tirunelveli, Tamil Nadu, India`;
             <BookOpen size={18} />
             <span>Blog Articles ({adminBlogs.length})</span>
           </button>
+          )}
 
+          {hasTabAccess('orders') && (
           <button
             onClick={() => setActiveTab('orders')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
@@ -1283,7 +1776,9 @@ Tirunelveli, Tamil Nadu, India`;
             <ShoppingCart size={18} />
             <span>Customer Orders</span>
           </button>
+          )}
 
+          {hasTabAccess('tickets') && (
           <button
             onClick={() => setActiveTab('tickets')}
             className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-xs font-bold transition-all ${
@@ -1300,7 +1795,9 @@ Tirunelveli, Tamil Nadu, India`;
               </span>
             )}
           </button>
+          )}
 
+          {hasTabAccess('inquiries') && (
           <button
             onClick={() => setActiveTab('inquiries')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
@@ -1310,7 +1807,9 @@ Tirunelveli, Tamil Nadu, India`;
             <MessageSquare size={18} />
             <span>B2B Catalog & Quotation</span>
           </button>
+          )}
 
+          {hasTabAccess('reviews') && (
           <button
             onClick={() => setActiveTab('reviews')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
@@ -1320,7 +1819,9 @@ Tirunelveli, Tamil Nadu, India`;
             <Star size={18} />
             <span>Product Reviews</span>
           </button>
+          )}
 
+          {hasTabAccess('pincodes') && (
           <button
             onClick={() => setActiveTab('pincodes')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
@@ -1330,7 +1831,9 @@ Tirunelveli, Tamil Nadu, India`;
             <MapPin size={18} />
             <span>Delivery Pincodes ({pincodes.length})</span>
           </button>
+          )}
 
+          {hasTabAccess('home_reviews') && (
           <button
             onClick={() => setActiveTab('home_reviews')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
@@ -1340,7 +1843,9 @@ Tirunelveli, Tamil Nadu, India`;
             <Quote size={18} />
             <span>Homepage Reviews ({homeReviews.length})</span>
           </button>
+          )}
 
+          {!isOfficer && (
           <button
             onClick={() => setActiveTab('customers')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
@@ -1350,7 +1855,33 @@ Tirunelveli, Tamil Nadu, India`;
             <Users size={18} />
             <span>Customer Control</span>
           </button>
+          )}
 
+          {!isOfficer && (
+          <button
+            onClick={() => setActiveTab('referrals')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
+              activeTab === 'referrals' ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Gift size={18} />
+            <span>Referrals</span>
+          </button>
+          )}
+
+          {!isOfficer && (
+          <button
+            onClick={() => setActiveTab('coupons')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
+              activeTab === 'coupons' ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Tag size={18} />
+            <span>Coupons</span>
+          </button>
+          )}
+
+          {isSuperAdmin && (
           <button
             onClick={() => setActiveTab('phonepe')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
@@ -1360,9 +1891,34 @@ Tirunelveli, Tamil Nadu, India`;
             <Shield size={18} />
             <span>PhonePe Gateway Config</span>
           </button>
+          )}
+
+          {isSuperAdmin && (
+          <button
+            onClick={() => setActiveTab('officers')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
+              activeTab === 'officers' ? 'bg-slate-800 text-white shadow-md shadow-slate-800/20' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <UserPlus size={18} />
+            <span>Officer Accounts ({officers.length})</span>
+          </button>
+          )}
         </nav>
 
         <div className="p-4 border-t border-slate-100 space-y-2">
+          <button
+            onClick={() => {
+              setChangePasswordForm({ current_password: '', new_password: '', confirm_password: '' });
+              setChangePasswordError('');
+              setChangePasswordSuccess(false);
+              setIsChangePasswordModalOpen(true);
+            }}
+            className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
+          >
+            <KeyRound size={16} />
+            <span>Change Password</span>
+          </button>
           <button
             onClick={onReturnToStore}
             className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors text-center"
@@ -1585,6 +2141,73 @@ Tirunelveli, Tamil Nadu, India`;
                 </table>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* COMBO PACKS: create/manage/delete combos from their own dedicated
+            section, entirely separate from the regular product form. */}
+        {activeTab === 'combos' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div>
+                <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                  <Package size={18} className="text-amber-600" /> Combo Packs
+                </h3>
+                <p className="text-xs text-slate-500">Bundle 2+ existing products (and variants) into a new sellable combo with its own price. When a customer buys it, every bundled item is added to their cart.</p>
+              </div>
+              <button
+                onClick={openCreateComboModal}
+                className="px-5 py-3 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-lg shadow-amber-600/20 transition-all cursor-pointer shrink-0"
+              >
+                <Plus size={18} />
+                <span>Create Combo</span>
+              </button>
+            </div>
+
+            {products.filter(p => p.isCombo).length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
+                <Package size={32} className="mx-auto text-slate-300 mb-2" />
+                <p className="text-sm text-slate-500">No combo packs yet — click "Create Combo" to bundle your first one.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {products.filter(p => p.isCombo).map((combo) => (
+                  <div key={combo.id} className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+                    <div className="aspect-video bg-amber-50/50 flex items-center justify-center overflow-hidden">
+                      <img loading="lazy" decoding="async" src={combo.image} alt={combo.name} className="w-full h-full object-contain p-3" />
+                    </div>
+                    <div className="p-4 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <h4 className="font-bold text-slate-900 text-sm line-clamp-2">{combo.name}</h4>
+                        <span className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full ${combo.is_active !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                          {combo.is_active !== false ? 'Active' : 'Inactive'}
+                        </span>
+                      </div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="font-black text-amber-700">₹{combo.price}</span>
+                        {combo.mrp > combo.price && <span className="text-[11px] text-slate-400 line-through">₹{combo.mrp}</span>}
+                      </div>
+                      <p className="text-[11px] text-slate-500">{Array.isArray(combo.comboItems) ? combo.comboItems.length : 0} item{(combo.comboItems?.length || 0) !== 1 ? 's' : ''} bundled</p>
+                      <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                        <button
+                          onClick={() => openEditComboModal(combo)}
+                          className="flex-1 px-3 py-2 bg-slate-100 hover:bg-amber-600 hover:text-white text-slate-700 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <Edit2 size={13} /> Edit
+                        </button>
+                        <button
+                          onClick={() => handleDeleteProduct(combo.id, combo.name)}
+                          className="p-2 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white rounded-lg transition-colors"
+                          title="Delete Combo"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -1906,6 +2529,75 @@ Tirunelveli, Tamil Nadu, India`;
                         >
                           Mark Contacted
                         </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Contact Form Messages — backend already saved these to
+                contact_messages via the public Contact page, but this admin
+                view never fetched or displayed them until now. */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-base font-black text-slate-900">Contact Form Messages</h3>
+                {contactMessages.filter(m => m.status === 'unread').length > 0 && (
+                  <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200">
+                    {contactMessages.filter(m => m.status === 'unread').length} Unread
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 mb-6">Messages submitted through the public Contact page.</p>
+
+              <div className="space-y-4">
+                {contactMessages.length === 0 ? (
+                  <p className="text-xs text-slate-500 text-center py-6">No contact messages yet.</p>
+                ) : (
+                  contactMessages.map((m) => (
+                    <div
+                      key={m.id}
+                      className={`p-5 border rounded-2xl space-y-3 shadow-xs ${m.status === 'unread' ? 'bg-amber-50/50 border-amber-200' : 'bg-slate-50 border-slate-200'}`}
+                    >
+                      <div className="flex items-center justify-between text-xs">
+                        <div>
+                          <span className="font-extrabold text-slate-900 text-sm">{m.name}</span>
+                          <span className="text-amber-700 font-bold ml-2">{m.subject}</span>
+                        </div>
+                        <span className={`px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+                          m.status === 'unread' ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                        }`}>
+                          {m.status || 'unread'}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-200">
+                        <p><strong>Email:</strong> {m.email}</p>
+                        <p><strong>Phone:</strong> {m.phone || '—'}</p>
+                      </div>
+
+                      <p className="text-xs text-slate-700 bg-white p-3.5 rounded-xl border border-slate-200 leading-relaxed font-medium">
+                        {m.message}
+                      </p>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-200">
+                        <span className="text-[10px] text-slate-400 font-medium">{m.created_at}</span>
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={`mailto:${m.email}?subject=${encodeURIComponent('Re: ' + (m.subject || 'Your message to Y.G'))}`}
+                            className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5"
+                          >
+                            <Mail size={13} /> Reply by Email
+                          </a>
+                          {m.status === 'unread' && (
+                            <button
+                              onClick={() => handleMarkContactMessageRead(m.id)}
+                              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold"
+                            >
+                              Mark Read
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   ))
@@ -2244,6 +2936,166 @@ Tirunelveli, Tamil Nadu, India`;
           </div>
         )}
 
+        {/* REFERRALS: one row per referral code, showing every order placed
+            by everyone who signed up with it — no automatic reward, purely
+            for admin to see real referral volume and hand out a bonus
+            gift/coupon manually to whoever they decide. */}
+        {activeTab === 'referrals' && (
+          <div className="space-y-6">
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+              <div>
+                <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                  <Gift size={18} className="text-amber-600" /> Referral Code Activity
+                </h3>
+                <p className="text-xs text-slate-500">Every referral code that's actually been used, with the total orders and revenue it's driven — use this to decide who earns a manual bonus gift or coupon.</p>
+              </div>
+
+              {referrals.length === 0 ? (
+                <p className="text-xs text-slate-500 text-center py-8">No referral codes have been used yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs text-slate-700">
+                    <thead className="bg-slate-100 border-b border-slate-200 uppercase font-extrabold text-[10px] tracking-wider text-slate-600">
+                      <tr>
+                        <th className="py-3 px-4">Referral Code</th>
+                        <th className="py-3 px-4">Referrer</th>
+                        <th className="py-3 px-4">Contact</th>
+                        <th className="py-3 px-4">Friends Signed Up</th>
+                        <th className="py-3 px-4">Total Orders</th>
+                        <th className="py-3 px-4">Total Revenue</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {referrals.map((r) => (
+                        <tr key={r.referrer_id} className="hover:bg-slate-50">
+                          <td className="py-3 px-4">
+                            <code className="font-black text-amber-800 bg-amber-50 px-2 py-1 rounded border border-amber-200">{r.referral_code}</code>
+                          </td>
+                          <td className="py-3 px-4 font-bold text-slate-900">{r.referrer_name}</td>
+                          <td className="py-3 px-4 text-slate-500">
+                            {r.referrer_phone}{r.referrer_email ? ` • ${r.referrer_email}` : ' • no email on file'}
+                          </td>
+                          <td className="py-3 px-4">{r.referred_users_count}</td>
+                          <td className="py-3 px-4 font-bold text-slate-900">{r.total_orders}</td>
+                          <td className="py-3 px-4 font-bold text-emerald-600 font-mono">₹{r.total_revenue}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* COUPONS: single-use, fixed-amount promo codes. Each code is
+            consumed exactly once — the moment an order using it is
+            confirmed paid — and can never be redeemed again by anyone. */}
+        {activeTab === 'coupons' && (
+          <div className="space-y-6">
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+              <div>
+                <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                  <Tag size={18} className="text-amber-600" /> Create Coupon Code
+                </h3>
+                <p className="text-xs text-slate-500">Each code is single-use — once redeemed on a paid order, it can never be used again by anyone.</p>
+              </div>
+              <form onSubmit={handleCreateCoupon} className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1 text-xs">Code (optional — auto-generated if blank)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. WELCOME100"
+                    value={couponForm.code}
+                    onChange={(e) => setCouponForm({ ...couponForm, code: e.target.value.toUpperCase() })}
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-bold text-xs uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1 text-xs">Discount Amount (₹)</label>
+                  <input
+                    type="number" min="1" step="1"
+                    placeholder="e.g. 100"
+                    value={couponForm.discount_amount}
+                    onChange={(e) => setCouponForm({ ...couponForm, discount_amount: e.target.value })}
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-bold text-xs"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={isSavingCoupon}
+                  className="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-amber-600/20"
+                >
+                  <Plus size={16} /> {isSavingCoupon ? 'Creating...' : 'Create Coupon'}
+                </button>
+              </form>
+              {couponFormError && (
+                <p className="text-[11px] font-bold text-rose-600">{couponFormError}</p>
+              )}
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+              <h3 className="text-base font-black text-slate-900">All Coupons ({coupons.length})</h3>
+              {coupons.length === 0 ? (
+                <p className="text-xs text-slate-500 text-center py-8">No coupons created yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs text-slate-700">
+                    <thead className="bg-slate-100 border-b border-slate-200 uppercase font-extrabold text-[10px] tracking-wider text-slate-600">
+                      <tr>
+                        <th className="py-3 px-4">Code</th>
+                        <th className="py-3 px-4">Discount</th>
+                        <th className="py-3 px-4">Status</th>
+                        <th className="py-3 px-4">Used On Order</th>
+                        <th className="py-3 px-4">Created</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {coupons.map((c) => (
+                        <tr key={c.id} className="hover:bg-slate-50">
+                          <td className="py-3 px-4">
+                            <code className="font-black text-amber-800 bg-amber-50 px-2 py-1 rounded border border-amber-200">{c.code}</code>
+                          </td>
+                          <td className="py-3 px-4 font-bold text-emerald-600 font-mono">₹{c.discount_amount}</td>
+                          <td className="py-3 px-4">
+                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                              c.status === 'active' ? 'bg-emerald-100 text-emerald-800' :
+                              c.status === 'used' ? 'bg-slate-200 text-slate-700' : 'bg-rose-100 text-rose-800'
+                            }`}>
+                              {c.status}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-slate-500">{c.used_by_order_number || '—'}</td>
+                          <td className="py-3 px-4 text-slate-400">{c.created_at}</td>
+                          <td className="py-3 px-4 text-right space-x-2">
+                            {c.status === 'active' && (
+                              <button
+                                onClick={() => handleDisableCoupon(c.id)}
+                                className="p-2 bg-slate-100 hover:bg-rose-600 hover:text-white rounded-lg text-slate-700 transition-colors"
+                                title="Disable Coupon"
+                              >
+                                <Ban size={14} />
+                              </button>
+                            )}
+                            <button
+                              onClick={() => handleDeleteCoupon(c.id)}
+                              className="p-2 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white rounded-lg transition-colors"
+                              title="Delete Coupon"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* TAB 7: HOMEPAGE REVIEWS MANAGEMENT ("Why People Love Y.G® Products") */}
         {activeTab === 'home_reviews' && (
           <div className="space-y-6">
@@ -2356,12 +3208,19 @@ Tirunelveli, Tamil Nadu, India`;
               </button>
             </div>
 
+            {adminBlogs.some(b => b.status === 'pending') && (
+              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 text-xs font-bold text-amber-900 flex items-center gap-2">
+                <AlertCircle size={16} className="text-amber-700 shrink-0" />
+                {adminBlogs.filter(b => b.status === 'pending').length} customer-submitted post(s) awaiting your review below.
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {adminBlogs.map((b) => (
                 <div
                   key={b.id}
                   className={`bg-white border rounded-2xl p-5 shadow-xs flex flex-col justify-between space-y-4 relative ${
-                    b.is_published !== false ? 'border-slate-200' : 'border-amber-200 bg-amber-50/20'
+                    b.status === 'pending' ? 'border-amber-400 bg-amber-50/40' : b.is_published !== false ? 'border-slate-200' : 'border-amber-200 bg-amber-50/20'
                   }`}
                 >
                   <div className="space-y-3">
@@ -2369,35 +3228,76 @@ Tirunelveli, Tamil Nadu, India`;
                       <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
                         {b.category}
                       </span>
-                      <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded ${
-                        b.is_published !== false ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-amber-100 text-amber-800 border border-amber-200'
-                      }`}>
-                        {b.is_published !== false ? 'Published' : 'Draft / Hidden'}
-                      </span>
+                      {b.status === 'pending' ? (
+                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-amber-500 text-white animate-pulse">
+                          Pending Review
+                        </span>
+                      ) : b.status === 'rejected' ? (
+                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-200">
+                          Rejected
+                        </span>
+                      ) : (
+                        <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded ${
+                          b.is_published !== false ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-amber-100 text-amber-800 border border-amber-200'
+                        }`}>
+                          {b.is_published !== false ? 'Published' : 'Draft / Hidden'}
+                        </span>
+                      )}
                     </div>
 
                     <h4 className="font-extrabold text-slate-900 text-sm line-clamp-2">{b.title}</h4>
                     <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed">{b.excerpt}</p>
+                    {b.submitted_by_user_id && (
+                      <p className="text-[10px] text-amber-700 font-bold">✍️ Customer submission — approving awards them reward points.</p>
+                    )}
                   </div>
 
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
                     <span className="text-[10px] text-slate-400 font-medium">By {b.author} • {b.created_at}</span>
 
                     <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => openEditBlogModal(b)}
-                        className="p-2 bg-slate-100 hover:bg-amber-600 hover:text-white text-slate-700 rounded-lg transition-colors cursor-pointer"
-                        title="Edit Article"
-                      >
-                        <Edit2 size={14} />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteBlog(b.id)}
-                        className="p-2 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 rounded-lg transition-colors border border-rose-200 cursor-pointer"
-                        title="Delete Article"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      {b.status === 'pending' ? (
+                        <>
+                          <button
+                            onClick={() => setViewingBlogDetail(b)}
+                            className="px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors cursor-pointer text-[11px] font-bold flex items-center gap-1"
+                            title="Read the full post before deciding"
+                          >
+                            <Eye size={14} /> Read Full Post
+                          </button>
+                          <button
+                            onClick={() => handleModerateBlog(b.id, 'approve')}
+                            className="px-2.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors cursor-pointer text-[11px] font-bold flex items-center gap-1"
+                            title="Approve & Publish"
+                          >
+                            <CheckCircle2 size={14} /> Approve
+                          </button>
+                          <button
+                            onClick={() => handleModerateBlog(b.id, 'reject')}
+                            className="px-2.5 py-2 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 rounded-lg transition-colors border border-rose-200 cursor-pointer text-[11px] font-bold"
+                            title="Reject"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => openEditBlogModal(b)}
+                            className="p-2 bg-slate-100 hover:bg-amber-600 hover:text-white text-slate-700 rounded-lg transition-colors cursor-pointer"
+                            title="Edit Article"
+                          >
+                            <Edit2 size={14} />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteBlog(b.id)}
+                            className="p-2 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 rounded-lg transition-colors border border-rose-200 cursor-pointer"
+                            title="Delete Article"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2584,7 +3484,388 @@ Tirunelveli, Tamil Nadu, India`;
             </div>
           </div>
         )}
+
+        {activeTab === 'officers' && isSuperAdmin && (
+          <div className="space-y-6">
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+              <div>
+                <h3 className="text-base font-black text-slate-900">Points & Referral Economy</h3>
+                <p className="text-xs text-slate-500 mt-1">Configure how many points customers earn and how much they're worth at checkout — admin-editable, not hardcoded.</p>
+              </div>
+              {rewardsSettingsSaved && (
+                <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-3 rounded-xl text-xs font-bold flex items-center gap-2">
+                  <CheckCircle2 size={16} className="text-emerald-600" /> Rewards settings saved!
+                </div>
+              )}
+              <form onSubmit={handleSaveRewardsSettings} className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Points per Approved Blog</label>
+                  <input
+                    type="number" min={0}
+                    value={rewardsSettingsForm.points_per_blog}
+                    onChange={(e) => setRewardsSettingsForm({ ...rewardsSettingsForm, points_per_blog: parseInt(e.target.value, 10) || 0 })}
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Redemption Rate (₹ per point)</label>
+                  <input
+                    type="number" min={0} step="0.1"
+                    value={rewardsSettingsForm.points_redeem_rate}
+                    onChange={(e) => setRewardsSettingsForm({ ...rewardsSettingsForm, points_redeem_rate: parseFloat(e.target.value) || 0 })}
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Max Redeemable (% of order)</label>
+                  <input
+                    type="number" min={0} max={100}
+                    value={rewardsSettingsForm.points_max_redeem_percent}
+                    onChange={(e) => setRewardsSettingsForm({ ...rewardsSettingsForm, points_max_redeem_percent: parseInt(e.target.value, 10) || 0 })}
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Minimum Balance to Redeem (points)</label>
+                  <input
+                    type="number" min={0}
+                    value={rewardsSettingsForm.points_min_redeem_threshold}
+                    onChange={(e) => setRewardsSettingsForm({ ...rewardsSettingsForm, points_min_redeem_threshold: parseInt(e.target.value, 10) || 0 })}
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-bold"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">Customers can't redeem any points until their saved balance reaches this amount.</p>
+                </div>
+                <div className="sm:col-span-2">
+                  <button type="submit" className="bg-amber-600 hover:bg-amber-700 text-white font-bold px-5 py-2.5 rounded-xl transition">
+                    Save Rewards Settings
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-black text-slate-900">Officer Accounts</h3>
+                <p className="text-xs text-slate-500 mt-1">Create restricted admin accounts scoped to specific sections. Officers with "own items only" can manage only what they personally created.</p>
+              </div>
+              <button
+                onClick={() => { resetOfficerForm(); setIsOfficerModalOpen(true); }}
+                className="flex items-center gap-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition shadow-sm"
+              >
+                <UserPlus size={16} />
+                <span>Create Officer</span>
+              </button>
+            </div>
+
+            {officers.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-xs text-slate-500">
+                No officer accounts yet. Create one to give restricted admin access to a team member.
+              </div>
+            ) : (
+              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200">
+                    <tr>
+                      <th className="p-4 font-bold text-slate-600">Name / Username</th>
+                      <th className="p-4 font-bold text-slate-600">Email</th>
+                      <th className="p-4 font-bold text-slate-600">Sections Granted</th>
+                      <th className="p-4 font-bold text-slate-600">Status</th>
+                      <th className="p-4 font-bold text-slate-600 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {officers.map((o) => {
+                      const granted = (o.permissions || []).filter(p => Number(p.can_access));
+                      return (
+                        <tr key={o.id}>
+                          <td className="p-4">
+                            <div className="font-bold text-slate-900">{o.name}</div>
+                            <div className="text-[11px] text-slate-500">@{o.username}</div>
+                          </td>
+                          <td className="p-4 text-slate-600">{o.email}</td>
+                          <td className="p-4">
+                            {granted.length === 0 ? (
+                              <span className="text-slate-400">No sections granted</span>
+                            ) : (
+                              <div className="flex flex-wrap gap-1">
+                                {granted.map(p => (
+                                  <span key={p.section} className="bg-amber-800 text-amber-50 text-[10px] font-bold px-2 py-0.5 rounded-full capitalize">
+                                    {p.section}{Number(p.own_only) ? ' (own)' : ''}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-4">
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${Number(o.is_active) ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                              {Number(o.is_active) ? 'Active' : 'Deactivated'}
+                            </span>
+                          </td>
+                          <td className="p-4 text-right space-x-2">
+                            <button
+                              onClick={() => openEditOfficerModal(o)}
+                              className="p-1.5 bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-700 rounded-lg transition-colors border border-amber-200 cursor-pointer inline-flex"
+                              title="Edit Officer"
+                            >
+                              <Edit2 size={14} />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteOfficer(o.id)}
+                              className="p-1.5 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 rounded-lg transition-colors border border-rose-200 cursor-pointer inline-flex"
+                              title="Delete Officer"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'categories' && (
+          <div className="space-y-6">
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <span className="text-[10px] font-extrabold text-amber-700 uppercase tracking-widest bg-amber-100 px-2.5 py-1 rounded-full border border-amber-200">
+                  Product Organization
+                </span>
+                <h3 className="text-xl font-black text-slate-900 mt-1">
+                  Product Categories ({categories.length})
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Create, edit, or delete the categories products are organized under (e.g. Asafoetida, Powder, Health Mix).
+                </p>
+              </div>
+              <button
+                onClick={() => { resetCategoryForm(); setIsCategoryModalOpen(true); }}
+                className="px-4 py-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-lg shadow-amber-600/20 transition-all shrink-0 cursor-pointer"
+              >
+                <Plus size={16} /> Create New Category
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {categories.map((cat) => (
+                <div key={cat.id} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between space-y-3">
+                  <div className="flex items-center gap-3">
+                    {cat.image ? (
+                      <img src={cat.image} alt={cat.name} className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0" />
+                    ) : (
+                      <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                        <Layers size={20} />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h4 className="font-extrabold text-slate-900 text-sm truncate">{cat.name}</h4>
+                      <p className="text-[10px] text-slate-400 font-mono truncate">/{cat.slug}</p>
+                    </div>
+                  </div>
+                  {cat.description && (
+                    <p className="text-xs text-slate-600 line-clamp-2">{cat.description}</p>
+                  )}
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                      {cat.product_count ?? 0} product{(cat.product_count ?? 0) === 1 ? '' : 's'}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => openEditCategoryModal(cat)}
+                        className="p-2 bg-slate-100 hover:bg-amber-600 hover:text-white text-slate-700 rounded-lg transition-colors cursor-pointer"
+                        title="Edit Category"
+                      >
+                        <Edit2 size={14} />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteCategory(cat)}
+                        className="p-2 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 rounded-lg transition-colors border border-rose-200 cursor-pointer"
+                        title="Delete Category"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </main>
+
+      {/* ADD / EDIT CATEGORY MODAL */}
+      {isCategoryModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div className="w-full max-w-md bg-white border border-slate-200 rounded-3xl p-6 shadow-2xl text-slate-900 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-900 text-sm">{editingCategory ? 'Edit Category' : 'Create New Category'}</h3>
+              <button onClick={() => { setIsCategoryModalOpen(false); resetCategoryForm(); }} className="text-slate-400 hover:text-slate-700">
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCategory} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Category Name *</label>
+                <input
+                  type="text" required
+                  value={categoryForm.name}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
+                  placeholder="e.g. Powder, Asafoetida"
+                  className="w-full p-2.5 border border-slate-200 rounded-xl font-medium"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  value={categoryForm.description}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, description: e.target.value })}
+                  placeholder="Short description shown on the storefront category grid"
+                  className="w-full p-2.5 border border-slate-200 rounded-xl font-medium"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Image URL</label>
+                <input
+                  type="text"
+                  value={categoryForm.image}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, image: e.target.value })}
+                  placeholder="/images/..."
+                  className="w-full p-2.5 border border-slate-200 rounded-xl font-medium"
+                />
+              </div>
+              <button type="submit" className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 rounded-xl transition">
+                {editingCategory ? 'Save Changes' : 'Create Category'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ADD / EDIT OFFICER MODAL */}
+      {isOfficerModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in overflow-y-auto">
+          <div className="w-full max-w-lg bg-white border border-slate-200 rounded-3xl p-6 shadow-2xl text-slate-900 space-y-4 my-8">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-black text-slate-900 text-sm">{editingOfficer ? 'Edit Officer Account' : 'Create Officer Account'}</h3>
+              <button onClick={() => { setIsOfficerModalOpen(false); resetOfficerForm(); }} className="text-slate-400 hover:text-slate-700">
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveOfficer} className="space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Full Name *</label>
+                  <input
+                    type="text" required
+                    value={officerForm.name}
+                    onChange={(e) => setOfficerForm({ ...officerForm, name: e.target.value })}
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Username *</label>
+                  <input
+                    type="text" required disabled={!!editingOfficer}
+                    value={officerForm.username}
+                    onChange={(e) => setOfficerForm({ ...officerForm, username: e.target.value })}
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-medium disabled:bg-slate-50 disabled:text-slate-400"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Email *</label>
+                  <input
+                    type="email" required
+                    value={officerForm.email}
+                    onChange={(e) => setOfficerForm({ ...officerForm, email: e.target.value })}
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">{editingOfficer ? 'New Password (optional)' : 'Password *'}</label>
+                  <input
+                    type="password" required={!editingOfficer} minLength={6}
+                    value={officerForm.password}
+                    onChange={(e) => setOfficerForm({ ...officerForm, password: e.target.value })}
+                    placeholder={editingOfficer ? 'Leave blank to keep current' : 'Min 6 characters'}
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-medium"
+                  />
+                </div>
+              </div>
+
+              {editingOfficer && (
+                <label className="flex items-center gap-2 font-bold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={officerForm.is_active}
+                    onChange={(e) => setOfficerForm({ ...officerForm, is_active: e.target.checked })}
+                    className="accent-amber-600 w-4 h-4"
+                  />
+                  Account Active
+                </label>
+              )}
+
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <p className="font-black text-slate-800 uppercase tracking-wide text-[11px]">Section Access</p>
+                <p className="text-[11px] text-slate-500">Tick the sections this officer can access. "Own items only" restricts them to items they personally created — customer-initiated sections (Tickets, Inquiries, Reviews, Pincodes) don't have an "own" concept, so only full access applies there.</p>
+                <div className="space-y-1.5">
+                  {OFFICER_SECTIONS.map((section) => {
+                    const canOwnOnly = ['products', 'categories', 'blogs', 'testimonials'].includes(section);
+                    return (
+                      <div key={section} className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                        <label className="flex items-center gap-2 font-bold text-slate-800 capitalize cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={officerForm.permissions[section].can_access}
+                            onChange={(e) => setOfficerForm({
+                              ...officerForm,
+                              permissions: {
+                                ...officerForm.permissions,
+                                [section]: { ...officerForm.permissions[section], can_access: e.target.checked, own_only: e.target.checked ? officerForm.permissions[section].own_only : false }
+                              }
+                            })}
+                            className="accent-amber-600 w-4 h-4"
+                          />
+                          {section === 'home_reviews' ? 'testimonials' : section}
+                        </label>
+                        {canOwnOnly && officerForm.permissions[section].can_access && (
+                          <label className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={officerForm.permissions[section].own_only}
+                              onChange={(e) => setOfficerForm({
+                                ...officerForm,
+                                permissions: { ...officerForm.permissions, [section]: { ...officerForm.permissions[section], own_only: e.target.checked } }
+                              })}
+                              className="accent-amber-600 w-3.5 h-3.5"
+                            />
+                            Own items only
+                          </label>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 rounded-xl transition"
+              >
+                {editingOfficer ? 'Save Changes' : 'Create Officer Account'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ADD / EDIT PINCODE MODAL */}
       {isPincodeModalOpen && (
@@ -2697,6 +3978,61 @@ Tirunelveli, Tamil Nadu, India`;
         </div>
       )}
 
+      {/* READ-ONLY VIEW OF A PENDING SUBMISSION — lets an admin read the full
+          post before deciding, instead of only ever seeing a 3-line excerpt
+          and having to Approve (which publishes it) just to read the rest. */}
+      {viewingBlogDetail && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-3xl p-6 shadow-2xl text-slate-900 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                <Eye className="text-amber-600" size={20} />
+                <span>Reviewing Submission</span>
+              </h3>
+              <button onClick={() => setViewingBlogDetail(null)} className="text-slate-400 hover:text-slate-700">
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200 inline-block">
+                {viewingBlogDetail.category}
+              </span>
+              <h2 className="text-xl font-black text-slate-900 font-serif">{viewingBlogDetail.title}</h2>
+              <p className="text-[11px] text-slate-400 font-medium">By {viewingBlogDetail.author} • {viewingBlogDetail.created_at}</p>
+            </div>
+
+            {viewingBlogDetail.image && (
+              <img loading="lazy" decoding="async" src={viewingBlogDetail.image} alt={viewingBlogDetail.title} className="w-full h-56 object-cover rounded-2xl border border-slate-200" />
+            )}
+
+            <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3">
+              <span className="text-[10px] font-extrabold uppercase text-amber-700">Excerpt</span>
+              <p className="text-xs text-slate-700 mt-1">{viewingBlogDetail.excerpt}</p>
+            </div>
+
+            <div className="whitespace-pre-line text-sm text-slate-700 leading-relaxed">
+              {viewingBlogDetail.content}
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+              <button
+                onClick={() => { handleModerateBlog(viewingBlogDetail.id, 'reject'); setViewingBlogDetail(null); }}
+                className="px-4 py-2 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 rounded-lg transition-colors border border-rose-200 cursor-pointer text-xs font-bold"
+              >
+                Reject
+              </button>
+              <button
+                onClick={() => { handleModerateBlog(viewingBlogDetail.id, 'approve'); setViewingBlogDetail(null); }}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors cursor-pointer text-xs font-bold flex items-center gap-1.5"
+              >
+                <CheckCircle2 size={14} /> Approve & Publish
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* BLOG ARTICLE EDIT / CREATE MODAL */}
       {isBlogModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
@@ -2803,12 +4139,20 @@ Tirunelveli, Tamil Nadu, India`;
                   )}
 
                   {blogOptimizationStats && (
-                    <div className="mt-3 p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-[11px] font-bold text-emerald-800 flex items-center justify-between">
+                    <div className={`mt-3 p-2.5 border rounded-xl text-[11px] font-bold flex items-center justify-between ${
+                      blogOptimizationStats.metTarget
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-amber-50 border-amber-200 text-amber-800'
+                    }`}>
                       <span className="flex items-center gap-1.5">
-                        <Sparkles size={14} className="text-emerald-600" />
-                        <span>⚡ Asset Optimized: {blogOptimizationStats.originalSizeMB} MB ➔ {blogOptimizationStats.compressedSizeKB} KB WebP ({blogOptimizationStats.dimensions})</span>
+                        <Sparkles size={14} className={blogOptimizationStats.metTarget ? 'text-emerald-600' : 'text-amber-600'} />
+                        <span>
+                          {blogOptimizationStats.metTarget ? '⚡ Asset Optimized: ' : '⚠️ Compressed as much as possible: '}
+                          {blogOptimizationStats.originalSizeMB} MB ➔ {blogOptimizationStats.compressedSizeKB} KB WebP ({blogOptimizationStats.dimensions})
+                          {!blogOptimizationStats.metTarget && ` — still above the ${blogOptimizationStats.targetSizeKB}KB target`}
+                        </span>
                       </span>
-                      <span className="bg-emerald-600 text-white px-2 py-0.5 rounded-full text-[10px]">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] text-white ${blogOptimizationStats.metTarget ? 'bg-emerald-600' : 'bg-amber-600'}`}>
                         -{blogOptimizationStats.reductionPct}% Size
                       </span>
                     </div>
@@ -3500,6 +4844,19 @@ Tirunelveli, Tamil Nadu, India`;
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
                     />
                   </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Reward Points Earned</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={productForm.points_value}
+                      onChange={(e) => setProductForm({ ...productForm, points_value: Math.max(0, e.target.value) })}
+                      placeholder="e.g. 20"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                    <p className="text-[10px] text-slate-400 mt-1">Points a customer earns for buying this product (default, unless a variant overrides it below).</p>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -3637,6 +4994,22 @@ Tirunelveli, Tamil Nadu, India`;
                         </div>
 
                         <div className="sm:col-span-2">
+                          <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Points Earned</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={variant.points || 0}
+                            onChange={(e) => {
+                              const updated = [...productForm.variants];
+                              updated[vIdx].points = Math.max(0, e.target.value);
+                              setProductForm({ ...productForm, variants: updated });
+                            }}
+                            placeholder="e.g. 15"
+                            className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-2">
                           <label className="block text-[10px] font-bold text-slate-600 mb-0.5">SKU Code</label>
                           <input
                             type="text"
@@ -3677,7 +5050,7 @@ Tirunelveli, Tamil Nadu, India`;
                     <h4 className="font-black text-amber-700 text-xs uppercase tracking-wider flex items-center gap-1.5">
                       <ImageIcon size={16} /> 2. Product Gallery Images (Up to 6 Images Max)
                     </h4>
-                    <p className="text-[11px] text-slate-500">First image is the primary store thumbnail. Upload or paste up to 6 product photos.</p>
+                    <p className="text-[11px] text-slate-500">First image is the primary store thumbnail. Drag & drop or click to upload up to 6 product photos.</p>
                   </div>
                   <span className="text-xs font-bold bg-amber-100 text-amber-900 px-2.5 py-1 rounded-full border border-amber-200">
                     {(productForm.galleryList || []).filter(Boolean).length} / 6 Loaded
@@ -3687,6 +5060,7 @@ Tirunelveli, Tamil Nadu, India`;
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {[0, 1, 2, 3, 4, 5].map((slotIdx) => {
                     const imgUrl = (productForm.galleryList && productForm.galleryList[slotIdx]) || '';
+                    const isDragOver = dragOverSlot === slotIdx;
                     return (
                       <div key={slotIdx} className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2 relative shadow-xs">
                         <div className="flex items-center justify-between">
@@ -3701,10 +5075,10 @@ Tirunelveli, Tamil Nadu, India`;
                               onClick={() => {
                                 const newArr = [...(productForm.galleryList || ['', '', '', '', '', ''])];
                                 newArr[slotIdx] = '';
-                                setProductForm({ 
-                                  ...productForm, 
-                                  galleryList: newArr, 
-                                  image: slotIdx === 0 ? (newArr.find(Boolean) || '') : productForm.image 
+                                setProductForm({
+                                  ...productForm,
+                                  galleryList: newArr,
+                                  image: slotIdx === 0 ? (newArr.find(Boolean) || '') : productForm.image
                                 });
                               }}
                               className="text-rose-600 hover:text-rose-800 text-[10px] font-bold cursor-pointer"
@@ -3714,61 +5088,89 @@ Tirunelveli, Tamil Nadu, India`;
                           )}
                         </div>
 
-                        <div className="w-full aspect-square bg-white rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden p-1 relative group">
+                        <div
+                          className={`w-full aspect-square bg-white rounded-xl border-2 flex items-center justify-center overflow-hidden p-1 relative group transition-colors ${
+                            isDragOver ? 'border-amber-500 bg-amber-50 border-solid' : 'border-slate-200 border-dashed'
+                          }`}
+                          onDragOver={(e) => { e.preventDefault(); setDragOverSlot(slotIdx); }}
+                          onDragLeave={() => setDragOverSlot(prev => (prev === slotIdx ? null : prev))}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            setDragOverSlot(null);
+                            applyGalleryFile(e.dataTransfer.files && e.dataTransfer.files[0], slotIdx);
+                          }}
+                        >
                           {imgUrl ? (
                             <img loading="lazy" decoding="async" src={imgUrl} alt={`Slot ${slotIdx + 1}`} className="w-full h-full object-contain" />
                           ) : (
                             <label className="w-full h-full flex flex-col items-center justify-center cursor-pointer text-slate-400 hover:text-amber-600">
                               <Upload size={18} />
-                              <span className="text-[10px] font-bold mt-1">Upload & Compress</span>
+                              <span className="text-[10px] font-bold mt-1 text-center px-1">Drag & drop or click to upload</span>
                               <input
                                 type="file"
                                 accept="image/*"
-                                onChange={async (e) => {
-                                  const file = e.target.files && e.target.files[0];
-                                  if (file) {
-                                    try {
-                                      const res = await optimizeImageFile(file, 1000, 0.82);
-                                      const newArr = [...(productForm.galleryList || ['', '', '', '', '', ''])];
-                                      newArr[slotIdx] = res.dataUrl;
-                                      setProductForm({ 
-                                        ...productForm, 
-                                        galleryList: newArr, 
-                                        image: newArr[0] || productForm.image 
-                                      });
-                                    } catch (err) {
-                                      console.error('Failed to optimize product photo:', err);
-                                    }
-                                  }
-                                }}
+                                onChange={(e) => applyGalleryFile(e.target.files && e.target.files[0], slotIdx)}
                                 className="hidden"
                               />
                             </label>
                           )}
                         </div>
-
-                        <input
-                          type="text"
-                          placeholder="or paste Image URL..."
-                          value={imgUrl}
-                          onChange={(e) => {
-                            const newArr = [...(productForm.galleryList || ['', '', '', '', '', ''])];
-                            newArr[slotIdx] = e.target.value;
-                            setProductForm({ 
-                              ...productForm, 
-                              galleryList: newArr, 
-                              image: newArr[0] || productForm.image 
-                            });
-                          }}
-                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-[10px] font-medium text-slate-800 focus:outline-none focus:border-amber-500"
-                        />
                       </div>
                     );
                   })}
                 </div>
               </div>
 
+              <div className="space-y-2 pt-4 border-t border-slate-100">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-black text-amber-700 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                    <Play size={16} /> Product Video (Optional)
+                  </h4>
+                  {productForm.video_url && (
+                    <button
+                      type="button"
+                      onClick={() => setProductForm({ ...productForm, video_url: '' })}
+                      className="text-rose-600 hover:text-rose-800 text-[10px] font-bold cursor-pointer"
+                    >
+                      Remove ✕
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500">Drag & drop or click to upload a short product video (max {MAX_VIDEO_BYTES / (1024 * 1024)}MB) — shown as an embedded player on the product page.</p>
 
+                {productForm.video_url ? (
+                  <div className="rounded-xl overflow-hidden border border-slate-200 bg-black aspect-video max-w-sm">
+                    <video src={productForm.video_url} controls className="w-full h-full" />
+                  </div>
+                ) : (
+                  <div
+                    className={`w-full rounded-xl border-2 flex flex-col items-center justify-center py-8 transition-colors ${
+                      isVideoDragOver ? 'border-amber-500 bg-amber-50 border-solid' : 'border-slate-200 border-dashed bg-slate-50'
+                    }`}
+                    onDragOver={(e) => { e.preventDefault(); setIsVideoDragOver(true); }}
+                    onDragLeave={() => setIsVideoDragOver(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsVideoDragOver(false);
+                      applyVideoFile(e.dataTransfer.files && e.dataTransfer.files[0]);
+                    }}
+                  >
+                    <label className="flex flex-col items-center cursor-pointer text-slate-400 hover:text-amber-600">
+                      <Upload size={22} />
+                      <span className="text-xs font-bold mt-2">Drag & drop a video here, or click to browse</span>
+                      <input
+                        type="file"
+                        accept="video/*"
+                        onChange={(e) => applyVideoFile(e.target.files && e.target.files[0])}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                )}
+                {videoUploadError && (
+                  <p className="text-[11px] font-bold text-rose-600">{videoUploadError}</p>
+                )}
+              </div>
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Detailed Description (Product Story)</label>
@@ -3788,6 +5190,16 @@ Tirunelveli, Tamil Nadu, India`;
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
+                    <label className="block font-bold text-slate-700 mb-1">Brand</label>
+                    <input
+                      type="text"
+                      value={productForm.spec_brand}
+                      onChange={(e) => setProductForm({ ...productForm, spec_brand: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold"
+                    />
+                  </div>
+
+                  <div>
                     <label className="block font-bold text-slate-700 mb-1">Speciality</label>
                     <input
                       type="text"
@@ -3798,7 +5210,7 @@ Tirunelveli, Tamil Nadu, India`;
                   </div>
 
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Weight</label>
+                    <label className="block font-bold text-slate-700 mb-1">Weight (shown as "Net Weight")</label>
                     <input
                       type="text"
                       value={productForm.spec_weight}
@@ -3826,6 +5238,16 @@ Tirunelveli, Tamil Nadu, India`;
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold"
                     />
                   </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Country of Origin</label>
+                    <input
+                      type="text"
+                      value={productForm.spec_countryOfOrigin}
+                      onChange={(e) => setProductForm({ ...productForm, spec_countryOfOrigin: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -3839,16 +5261,6 @@ Tirunelveli, Tamil Nadu, India`;
                     className="w-4 h-4 text-amber-600 rounded"
                   />
                   <span>Feature in Hot Selling Grid</span>
-                </label>
-
-                <label className="flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={productForm.isCombo}
-                    onChange={(e) => setProductForm({ ...productForm, isCombo: e.target.checked })}
-                    className="w-4 h-4 text-amber-600 rounded"
-                  />
-                  <span>Is Combo Offer Deal</span>
                 </label>
 
                 <label className="flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
@@ -3882,9 +5294,341 @@ Tirunelveli, Tamil Nadu, India`;
         </div>
       )}
 
+      {/* CREATE / EDIT COMBO MODAL — its own dedicated form, separate from
+          the regular product modal above. */}
+      {isComboModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-3xl p-6 shadow-2xl text-slate-900 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                <Package className="text-amber-600" size={20} />
+                <span>{editingCombo ? 'Edit Combo Pack' : 'Create Combo Pack'}</span>
+              </h3>
+              <button onClick={() => setIsComboModalOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCombo} className="space-y-4">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1 text-xs">Combo Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={comboForm.name}
+                  onChange={(e) => setComboForm({ ...comboForm, name: e.target.value })}
+                  placeholder="e.g. Diwali Special Combo"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1 text-xs">Category</label>
+                  <select
+                    value={comboForm.category}
+                    onChange={(e) => {
+                      const cat = e.target.value;
+                      const match = categories.find(c => c.name === cat);
+                      setComboForm({ ...comboForm, category: cat, category_id: match ? match.id : comboForm.category_id });
+                    }}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  >
+                    {categories.map(c => (
+                      <option key={c.id} value={c.name}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1 text-xs">MRP (₹)</label>
+                  <input
+                    type="number" min="0" step="0.01"
+                    value={comboForm.mrp}
+                    onChange={(e) => setComboForm({ ...comboForm, mrp: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1 text-xs">Combo Price (₹) *</label>
+                  <input
+                    type="number" min="0" step="0.01" required
+                    value={comboForm.price}
+                    onChange={(e) => setComboForm({ ...comboForm, price: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1 text-xs">Description</label>
+                <textarea
+                  rows={2}
+                  value={comboForm.description}
+                  onChange={(e) => setComboForm({ ...comboForm, description: e.target.value })}
+                  placeholder="Short description shown on the storefront"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1 text-xs">Combo Image</label>
+                <div
+                  className={`w-full rounded-xl border-2 flex items-center justify-center overflow-hidden transition-colors ${
+                    comboDragOver ? 'border-amber-500 bg-amber-50 border-solid' : 'border-slate-200 border-dashed bg-slate-50'
+                  } ${comboForm.image ? 'aspect-video' : 'py-8'}`}
+                  onDragOver={(e) => { e.preventDefault(); setComboDragOver(true); }}
+                  onDragLeave={() => setComboDragOver(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setComboDragOver(false);
+                    handleComboImageFile(e.dataTransfer.files && e.dataTransfer.files[0]);
+                  }}
+                >
+                  {comboForm.image ? (
+                    <div className="relative w-full h-full group">
+                      <img loading="lazy" decoding="async" src={comboForm.image} alt="Combo" className="w-full h-full object-contain p-2" />
+                      <button
+                        type="button"
+                        onClick={() => setComboForm({ ...comboForm, image: '' })}
+                        className="absolute top-2 right-2 bg-rose-600 text-white text-[10px] font-bold px-2 py-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="flex flex-col items-center cursor-pointer text-slate-400 hover:text-amber-600">
+                      <Upload size={22} />
+                      <span className="text-xs font-bold mt-2">Drag & drop or click to upload</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleComboImageFile(e.target.files && e.target.files[0])}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-3 pt-4 border-t border-slate-100">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="font-black text-amber-700 text-xs uppercase tracking-wider">Combo Contents *</h4>
+                    <p className="text-[11px] text-slate-500">Pick from existing products (and optionally a variant) — every item here is what gets added to the customer's cart when they buy this combo.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setComboForm({
+                      ...comboForm,
+                      items: [...(comboForm.items || []), { product_id: '', variant_name: '', quantity: 1 }]
+                    })}
+                    className="px-3 py-2 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0"
+                  >
+                    <Plus size={14} /> Add Item
+                  </button>
+                </div>
+
+                {(comboForm.items || []).length === 0 ? (
+                  <p className="text-xs text-slate-400 bg-slate-50 rounded-xl p-3 text-center">No items added yet — click "Add Item" to build this combo.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {comboForm.items.map((ci, ciIdx) => {
+                      const chosenProduct = products.find(p => String(p.id) === String(ci.product_id) && !p.isCombo);
+                      const availableVariants = Array.isArray(chosenProduct?.variants) ? chosenProduct.variants : [];
+                      return (
+                        <div key={ciIdx} className="bg-slate-50 border border-slate-200 rounded-2xl p-3 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+                          <div className="sm:col-span-5">
+                            <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Product</label>
+                            <select
+                              value={ci.product_id}
+                              onChange={(e) => {
+                                const updated = [...comboForm.items];
+                                updated[ciIdx] = { ...updated[ciIdx], product_id: e.target.value, variant_name: '' };
+                                setComboForm({ ...comboForm, items: updated });
+                              }}
+                              className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            >
+                              <option value="">Select a product...</option>
+                              {products.filter(p => !p.isCombo).map(p => (
+                                <option key={p.id} value={p.id}>{p.name}</option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="sm:col-span-4">
+                            <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Variant (optional)</label>
+                            {availableVariants.length > 0 ? (
+                              <select
+                                value={ci.variant_name}
+                                onChange={(e) => {
+                                  const updated = [...comboForm.items];
+                                  updated[ciIdx] = { ...updated[ciIdx], variant_name: e.target.value };
+                                  setComboForm({ ...comboForm, items: updated });
+                                }}
+                                className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                              >
+                                <option value="">Base product</option>
+                                {availableVariants.map((v, vi) => (
+                                  <option key={vi} value={v.name}>{v.name}</option>
+                                ))}
+                              </select>
+                            ) : (
+                              <input
+                                type="text"
+                                disabled
+                                placeholder="No variants for this product"
+                                className="w-full bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-400"
+                              />
+                            )}
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Qty</label>
+                            <input
+                              type="number"
+                              min="1"
+                              value={ci.quantity}
+                              onChange={(e) => {
+                                const updated = [...comboForm.items];
+                                updated[ciIdx] = { ...updated[ciIdx], quantity: Math.max(1, parseInt(e.target.value, 10) || 1) };
+                                setComboForm({ ...comboForm, items: updated });
+                              }}
+                              className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-1 flex items-center justify-center pt-3 sm:pt-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = comboForm.items.filter((_, idx) => idx !== ciIdx);
+                                setComboForm({ ...comboForm, items: updated });
+                              }}
+                              className="p-1.5 text-rose-600 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer"
+                              title="Remove Item"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <label className="flex items-center gap-2 font-bold text-slate-700 cursor-pointer pt-2 border-t border-slate-100">
+                <input
+                  type="checkbox"
+                  checked={comboForm.is_active}
+                  onChange={(e) => setComboForm({ ...comboForm, is_active: e.target.checked })}
+                  className="w-4 h-4 text-amber-600 rounded"
+                />
+                <span className="text-xs">Combo Active on Store</span>
+              </label>
+
+              <div className="flex items-center gap-4 pt-4 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setIsComboModalOpen(false)}
+                  className="flex-1 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-3.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold shadow-lg shadow-amber-600/25 transition-all"
+                >
+                  {editingCombo ? 'Save Combo' : 'Create Combo'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* CHANGE PASSWORD MODAL — requires the current password to be
+          re-entered, so a stolen/left-open session alone can't be used to
+          silently lock the real owner out. */}
+      {isChangePasswordModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div className="w-full max-w-sm bg-white border border-slate-200 rounded-3xl p-6 shadow-2xl text-slate-900 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                <KeyRound className="text-amber-600" size={20} />
+                <span>Change Password</span>
+              </h3>
+              <button onClick={() => setIsChangePasswordModalOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <X size={20} />
+              </button>
+            </div>
+
+            {changePasswordSuccess ? (
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl p-5 text-center space-y-2">
+                <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-600" />
+                <p className="text-sm font-bold">Password changed successfully!</p>
+                <p className="text-[11px] text-emerald-700">Any other device/browser logged into this account has been signed out — this one stays logged in.</p>
+                <button
+                  onClick={() => setIsChangePasswordModalOpen(false)}
+                  className="mt-2 bg-emerald-700 text-white text-xs font-bold px-5 py-2 rounded-full hover:bg-emerald-800 transition"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleChangePassword} className="space-y-3">
+                {changePasswordError && (
+                  <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl p-3 text-xs font-bold">
+                    ⚠️ {changePasswordError}
+                  </div>
+                )}
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1 text-xs">Current Password</label>
+                  <input
+                    type="password"
+                    required
+                    value={changePasswordForm.current_password}
+                    onChange={(e) => setChangePasswordForm({ ...changePasswordForm, current_password: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1 text-xs">New Password (min. 8 characters)</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={changePasswordForm.new_password}
+                    onChange={(e) => setChangePasswordForm({ ...changePasswordForm, new_password: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1 text-xs">Confirm New Password</label>
+                  <input
+                    type="password"
+                    required
+                    value={changePasswordForm.confirm_password}
+                    onChange={(e) => setChangePasswordForm({ ...changePasswordForm, confirm_password: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={isSavingPassword}
+                  className="w-full py-3 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white rounded-xl font-bold text-sm shadow-lg shadow-amber-600/25 transition-all"
+                >
+                  {isSavingPassword ? 'Saving...' : 'Change Password'}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* High-Resolution Review Image Lightbox Modal */}
       {previewModalImage && (
-        <div 
+        <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4 animate-fade-in"
           onClick={() => setPreviewModalImage(null)}
         >
@@ -3982,6 +5726,7 @@ Tirunelveli, Tamil Nadu, India`;
               });
               setTickets(updated);
               window.dispatchEvent(new Event('yg_data_updated'));
+    try { localStorage.setItem('yg_data_sync_tick', String(Date.now())); } catch (e) {}
               setIsTicketModalOpen(false);
               setSelectedTicket(null);
             }} className="space-y-4">

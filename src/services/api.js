@@ -104,7 +104,11 @@ export const apiService = {
       const res = await fetch(`${activeBaseUrl}/api/testimonials/list.php`);
       if (!res.ok) return null;
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return null;
     }
@@ -117,7 +121,11 @@ export const apiService = {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return null;
     }
@@ -181,7 +189,11 @@ export const apiService = {
       const res = await fetch(`${activeBaseUrl}/api/categories/list.php`);
       if (!res.ok) return null;
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return null;
     }
@@ -234,17 +246,15 @@ export const apiService = {
     }
   },
 
-  // Admin Auth
+  // Admin Auth — no offline/client-side fallback here (unlike the demo
+  // storefront fallbacks elsewhere in this file). A hardcoded bypass
+  // credential shipped in the public JS bundle for admin access is a real
+  // security hole, not a convenience worth keeping now that this is a live
+  // site — if the backend can't be reached, admin login simply fails,
+  // exactly like customer login/register already do.
   async loginAdmin(credentials) {
     if (!(await checkWampAvailable())) {
-      if (credentials.username === 'admin' && (credentials.password === 'AdminPassword123!' || credentials.password === 'admin')) {
-        return {
-          success: true,
-          message: 'Logged in using offline admin mode',
-          data: { username: 'admin', name: 'Y.G Admin (Offline)', role: 'super_admin', token: 'offline-token' }
-        };
-      }
-      return { success: false, message: 'Admin authentication failed.' };
+      return { success: false, message: 'Could not connect to the server.' };
     }
     try {
       const res = await fetch(`${activeBaseUrl}/api/admin/login.php`, {
@@ -254,14 +264,23 @@ export const apiService = {
       });
       return await res.json();
     } catch (err) {
-      if (credentials.username === 'admin' && (credentials.password === 'AdminPassword123!' || credentials.password === 'admin')) {
-        return {
-          success: true,
-          message: 'Logged in using offline admin mode',
-          data: { username: 'admin', name: 'Y.G Admin (Offline)', role: 'super_admin', token: 'offline-token' }
-        };
-      }
-      return { success: false, message: 'Admin authentication failed.' };
+      return { success: false, message: 'Could not connect to the server.' };
+    }
+  },
+
+  async changeAdminPassword(token, currentPassword, newPassword) {
+    if (!(await checkWampAvailable())) {
+      return { success: false, message: 'Cannot reach the server right now.' };
+    }
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/admin/change_password.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ current_password: currentPassword, new_password: newPassword })
+      });
+      return await res.json();
+    } catch (err) {
+      return { success: false, message: 'Failed to change password.' };
     }
   },
 
@@ -287,7 +306,11 @@ export const apiService = {
       const res = await fetch(`${activeBaseUrl}/api/orders/track.php?query=${encodeURIComponent(query)}`);
       if (!res.ok) return null;
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return null;
     }
@@ -301,7 +324,11 @@ export const apiService = {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return null;
     }
@@ -333,7 +360,11 @@ export const apiService = {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return null;
     }
@@ -355,6 +386,95 @@ export const apiService = {
       return await res.json();
     } catch (err) {
       return { success: false, message: 'Failed to save category.' };
+    }
+  },
+
+  async updateAdminCategory(token, categoryData) {
+    if (!(await checkWampAvailable())) {
+      return { success: false, message: 'Cannot reach the local backend server. Start your PHP/WAMP server — this category was NOT updated.' };
+    }
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/admin/categories.php`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(categoryData)
+      });
+      return await res.json();
+    } catch (err) {
+      return { success: false, message: 'Failed to update category.' };
+    }
+  },
+
+  async deleteAdminCategory(token, categoryId) {
+    if (!(await checkWampAvailable())) {
+      return { success: false, message: 'Cannot reach the local backend server. Start your PHP/WAMP server — this category was NOT deleted.' };
+    }
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/admin/categories.php`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ id: categoryId })
+      });
+      return await res.json();
+    } catch (err) {
+      return { success: false, message: 'Failed to delete category.' };
+    }
+  },
+
+  async fetchOfficers(token) {
+    if (!(await checkWampAvailable())) return null;
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/admin/officers.php`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const json = await res.json();
+      return json.success ? (json.data || []) : null;
+    } catch (err) {
+      return null;
+    }
+  },
+
+  async saveOfficer(token, officerData, isEdit = false) {
+    if (!(await checkWampAvailable())) {
+      return { success: false, message: 'Cannot reach the local backend server. Start your PHP/WAMP server — this officer was NOT saved.' };
+    }
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/admin/officers.php`, {
+        method: isEdit ? 'PUT' : 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(officerData)
+      });
+      return await res.json();
+    } catch (err) {
+      return { success: false, message: 'Failed to save officer account.' };
+    }
+  },
+
+  async deleteOfficer(token, officerId) {
+    if (!(await checkWampAvailable())) {
+      return { success: false, message: 'Cannot reach the local backend server. Start your PHP/WAMP server — this officer was NOT deleted.' };
+    }
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/admin/officers.php`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ id: officerId })
+      });
+      return await res.json();
+    } catch (err) {
+      return { success: false, message: 'Failed to delete officer account.' };
     }
   },
 
@@ -509,7 +629,11 @@ export const apiService = {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return null;
     }
@@ -591,7 +715,11 @@ export const apiService = {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return [];
     }
@@ -605,7 +733,11 @@ export const apiService = {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return null;
     }
@@ -662,15 +794,22 @@ export const apiService = {
     }
   },
 
-  async askChatbot(message, userId = null) {
+  // conversationHistory: recent {sender, text} turns from this session, so
+  // Piyu can hold context across a multi-message conversation instead of
+  // treating every message as a fresh, memoryless request. customerToken
+  // (if the shopper is logged in) lets the backend pull their name and past
+  // orders for a more personal, order-aware reply.
+  async askChatbot(message, { userId = null, customerToken = null, conversationHistory = [] } = {}) {
     if (!(await checkWampAvailable())) {
       return null; // Triggers RAG frontend fallback
     }
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (customerToken) headers['Authorization'] = `Bearer ${customerToken}`;
       const res = await fetch(`${activeBaseUrl}/api/chatbot/ask.php`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, user_id: userId })
+        headers,
+        body: JSON.stringify({ message, user_id: userId, conversation_history: conversationHistory })
       });
       if (!res.ok) return null;
       const json = await res.json();
@@ -707,7 +846,11 @@ export const apiService = {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return null;
     }
@@ -789,7 +932,11 @@ export const apiService = {
       const query = productId ? `?product_id=${encodeURIComponent(productId)}` : '';
       const res = await fetch(`${activeBaseUrl}/api/reviews/list.php${query}`);
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return null;
     }
@@ -811,15 +958,140 @@ export const apiService = {
     }
   },
 
-  // Public Blog Listing (storefront)
-  async fetchBlogs() {
+  // Public Blog Listing (storefront) — passing a customer token adds
+  // liked_by_me to each post; anonymous calls still work exactly as before.
+  async fetchBlogs(customerToken) {
     if (!(await checkWampAvailable())) return null;
     try {
-      const res = await fetch(`${activeBaseUrl}/api/blogs/list.php`);
+      const headers = customerToken ? { 'Authorization': `Bearer ${customerToken}` } : {};
+      const res = await fetch(`${activeBaseUrl}/api/blogs/list.php`, { headers });
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return null;
+    }
+  },
+
+  async fetchMyBlogSubmissions(token) {
+    if (!token || !(await checkWampAvailable())) return null;
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/blogs/list.php?mine=1`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const json = await res.json();
+      return json.success ? (json.data || []) : null;
+    } catch (err) {
+      return null;
+    }
+  },
+
+  async submitBlog(token, blogData) {
+    if (!(await checkWampAvailable())) {
+      return { success: false, message: 'Cannot reach the server right now — your blog was NOT submitted.' };
+    }
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/blogs/submit.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(blogData)
+      });
+      return await res.json();
+    } catch (err) {
+      return { success: false, message: 'Failed to submit blog post.' };
+    }
+  },
+
+  async toggleBlogLike(token, blogId) {
+    if (!(await checkWampAvailable())) {
+      return { success: false, message: 'Cannot reach the server right now.' };
+    }
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/blogs/like.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ blog_id: blogId })
+      });
+      return await res.json();
+    } catch (err) {
+      return { success: false, message: 'Failed to like this post.' };
+    }
+  },
+
+  async moderateBlog(token, blogId, decision) {
+    if (!(await checkWampAvailable())) {
+      return { success: false, message: 'Cannot reach the server right now.' };
+    }
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/admin/blogs.php`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ id: blogId, moderate: decision })
+      });
+      return await res.json();
+    } catch (err) {
+      return { success: false, message: 'Failed to moderate blog post.' };
+    }
+  },
+
+  async fetchRewards(token) {
+    if (!(await checkWampAvailable())) return null;
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/account/rewards.php`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const json = await res.json();
+      return json.success ? json.data : null;
+    } catch (err) {
+      return null;
+    }
+  },
+
+  async updateCustomerEmail(token, email) {
+    if (!(await checkWampAvailable())) {
+      return { success: false, message: 'Cannot reach the server right now.' };
+    }
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/account/update_email.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ email })
+      });
+      return await res.json();
+    } catch (err) {
+      return { success: false, message: 'Failed to update email.' };
+    }
+  },
+
+  async fetchRewardsSettings(token) {
+    if (!(await checkWampAvailable())) return null;
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/admin/rewards_settings.php`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const json = await res.json();
+      return json.success ? json.data : null;
+    } catch (err) {
+      return null;
+    }
+  },
+
+  async saveRewardsSettings(token, settings) {
+    if (!(await checkWampAvailable())) {
+      return { success: false, message: 'Cannot reach the server right now.' };
+    }
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/admin/rewards_settings.php`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(settings)
+      });
+      return await res.json();
+    } catch (err) {
+      return { success: false, message: 'Failed to save rewards settings.' };
     }
   },
 
@@ -831,7 +1103,11 @@ export const apiService = {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return null;
     }
@@ -879,7 +1155,11 @@ export const apiService = {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return null;
     }
@@ -943,9 +1223,104 @@ export const apiService = {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const json = await res.json();
-      return json.data || [];
+      // A failed/unauthorized request (success:false) must NOT be treated as
+      // "genuinely empty" — json.data is null on failure, and `null || []`
+      // would silently return an empty array indistinguishable from a real
+      // empty result, wiping out whatever the UI was already showing.
+      return json.success ? (json.data || []) : null;
     } catch (err) {
       return null;
+    }
+  },
+
+  async fetchAdminReferrals(token) {
+    if (!(await checkWampAvailable())) return null;
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/admin/referrals.php`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const json = await res.json();
+      return json.success ? (json.data || []) : null;
+    } catch (err) {
+      return null;
+    }
+  },
+
+  // Checkout preview only — does NOT consume the coupon. The real,
+  // authoritative discount is always recomputed server-side when the order
+  // is actually placed (orders/create.php / phonepe_initiate.php).
+  async checkCoupon(code, subtotal) {
+    if (!(await checkWampAvailable())) return { success: false, message: 'Cannot reach the server right now.' };
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/coupons/check.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, subtotal })
+      });
+      return await res.json();
+    } catch (err) {
+      return { success: false, message: 'Failed to check coupon.' };
+    }
+  },
+
+  async fetchAdminCoupons(token) {
+    if (!(await checkWampAvailable())) return null;
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/admin/coupons.php`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const json = await res.json();
+      return json.success ? (json.data || []) : null;
+    } catch (err) {
+      return null;
+    }
+  },
+
+  async createAdminCoupon(token, couponData) {
+    if (!(await checkWampAvailable())) {
+      return { success: false, message: 'Cannot reach the local backend server. Start your PHP/WAMP server — this coupon was NOT saved.' };
+    }
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/admin/coupons.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(couponData)
+      });
+      return await res.json();
+    } catch (err) {
+      return { success: false, message: 'Failed to create coupon.' };
+    }
+  },
+
+  async disableAdminCoupon(token, id) {
+    if (!(await checkWampAvailable())) {
+      return { success: false, message: 'Cannot reach the server right now.' };
+    }
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/admin/coupons.php`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ id })
+      });
+      return await res.json();
+    } catch (err) {
+      return { success: false, message: 'Failed to disable coupon.' };
+    }
+  },
+
+  async deleteAdminCoupon(token, id) {
+    if (!(await checkWampAvailable())) {
+      return { success: false, message: 'Cannot reach the server right now.' };
+    }
+    try {
+      const res = await fetch(`${activeBaseUrl}/api/admin/coupons.php`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ id })
+      });
+      return await res.json();
+    } catch (err) {
+      return { success: false, message: 'Failed to delete coupon.' };
     }
   },
 
