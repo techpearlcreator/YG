@@ -1,62 +1,12 @@
-# Logs
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-
-# Dependencies & build output
-node_modules
-dist
-dist-ssr
-*.local
-
-# Test artifacts
-test-results
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-.DS_Store
-Thumbs.db
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-# --- Secrets & environment-specific config ---
-# env.php holds a real Gemini API key locally — never commit it.
-# backend/config/env.example.php (tracked) shows the expected shape instead.
-backend/config/env.php
-.env
-.env.local
-.env.*.local
-
-# PhonePe OAuth token cache written to disk at runtime (contains a live
-# bearer token when present) — see PHONEPE_TOKEN_CACHE_FILE in phonepe.php.
-backend/config/certs/.phonepe_token_cache_*.json
-
-# --- Deployment artifacts, not part of the source tree ---
-# Contains a real production data export (customers/orders/admin password
-# hash) and packaged .tar.gz/.zip bundles built for a specific cPanel push —
-# regenerate from source + deploy/production_*.sql template as needed, never
-# commit the real export.
-deploy/
-
-# Chatbot conversation log written at runtime (may contain real customer
-# messages) — not source, not meant to be version-controlled.
-backend/data/chatbot_logs.json
-
-# --- Working notes, not part of the deployable app ---
-# Superseded/duplicate planning docs from early development (README.md is
-# the canonical project doc). Kept on disk, just not version-controlled.
-project tracker.md
-project_tracker.md
-status.md
-staus.md
-extracted_doc.txt
-YGHing_Website_Content_Analysis.docx
+# secrets and live data - never commit
+data/db_config.php
+data/yg_store.json
+data/yg_*.json
+data/.yg_secret
+data/.yg_lock
+data/*.tmp*
+error_log
+*.zip
+*.tar.gz
+CREDENTIALS*
+!data/yg_store.seed.json
